@@ -21,3 +21,11 @@ mc_run.log
 *.zip
 *.tar.gz
 *.pkl
+
+# Paper build logs, paper inputs, backups, local audit notes
+paper/*.log
+paper_inputs/
+paper_backup_qrd3/
+paper_backup_qrd5/
+paper_backup_audit/
+code_audit_report.md
