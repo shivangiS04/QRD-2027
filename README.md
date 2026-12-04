@@ -25,13 +25,16 @@ Evaluation runs monthly from Feb 2006 (248 months). Gate-P needs 36 months of di
 history, so every comparison that includes it uses the common period, Feb 2009 – Sep 2026
 (212 months). Net Sharpe for MinVar vs EW on that period:
 
-| Universe | Aggressive | Robust | Static 0.5 | Gate-P | Gate-R | Matched |
-|---|---|---|---|---|---|---|
-| Nifty 100 | 1.146 | 0.947 | 1.079 | 1.024 | 1.144 | 1.142 |
-| Nifty 50 | 0.951 | 0.938 | 0.979 | 0.958 | 0.974 | 0.968 |
+| Universe | Aggressive | Robust | Static 0.5 | Gate-P | Gate-R | Tu-Zhou | Matched |
+|---|---|---|---|---|---|---|---|
+| Nifty 100 | 1.146 | 0.947 | 1.079 | 1.024 | 1.144 | 1.144 | 1.142 |
+| Nifty 50 | 0.951 | 0.938 | 0.979 | 0.958 | 0.974 | 0.971 | 0.968 |
+
+Tu-Zhou is the plug-in weight D²/(D² + V), the Tu–Zhou (2011) formula without Gate-R's bias correction.
 
 Full tables: `results/table1b_common_period.csv` (Nifty 50) and `results/nifty100/table1b_common_period.csv`.
-Figures: `figures/` and `figures/nifty100/`. Monte Carlo tables A–C: `results/table[ABC]*.csv`.
+Figures: `figures/` and `figures/nifty100/`. Monte Carlo tables A–D: `results/table[ABCD]*.csv`.
+Survivorship check (stocks already trading by Dec 2005): `results/balanced/` and `results/nifty100/balanced/`.
 Caveats (survivorship bias, constant 6.5% risk-free rate, no point-in-time membership) are listed in
 the paper's data section.
 
@@ -45,6 +48,8 @@ pip install -r requirements.txt
 python run_backtest.py                         # Nifty 50, ~25 min on 8 cores
 QRD_UNIVERSE=nifty100 python run_backtest.py   # Nifty 100, ~75 min
 python montecarlo.py                           # paper §4, ~12 h at MC_PATHS=500 (config.py)
+python montecarlo.py --constraint-check        # table D: long-only vs unconstrained, ~20 min
+QRD_BALANCED=1 python run_backtest.py          # survivorship check -> results/balanced/
 python run_block_sensitivity.py                # Gate-R block lengths 10/20/40 days -> table15 (slow)
 QRD_UNIVERSE=nifty100 python run_block_sensitivity.py
 pytest tests/                                  # unit + integration tests, synthetic data, ~20 s

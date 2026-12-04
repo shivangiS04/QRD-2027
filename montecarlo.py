@@ -28,7 +28,7 @@ from threadpoolctl import threadpool_limits
 
 import config as cfg
 from disagreement_gate import (compute_gate, ratio_gate, self_disagreement,
-                               stationary_bootstrap_indices)
+                               stationary_bootstrap_indices, tu_zhou_plugin)
 
 log = logging.getLogger(__name__)
 
@@ -113,27 +113,36 @@ def gmv_unconstrained(R: np.ndarray) -> np.ndarray:
     return w / w.sum()
 
 
-def active_bet(R: np.ndarray) -> np.ndarray:
-    return gmv_unconstrained(R) - 1.0 / R.shape[1]
+def min_var_long_only(R: np.ndarray) -> np.ndarray:
+    """The backtest's long-only minimum-variance rule on the sample covariance."""
+    from strategies import min_variance
+    return np.asarray(min_variance(pd.DataFrame(R), np.cov(R, rowvar=False)), float)
 
 
-def truth(rng, params: tuple, mu_f, sig_f, T, reps) -> dict:
+OPTIMISERS = {"unconstrained": gmv_unconstrained, "long-only": min_var_long_only}
+
+
+def active_bet(R: np.ndarray, optimiser=gmv_unconstrained) -> np.ndarray:
+    return optimiser(R) - 1.0 / R.shape[1]
+
+
+def truth(rng, params: tuple, mu_f, sig_f, T, reps, optimiser=gmv_unconstrained) -> dict:
     """True Σ, d̄, S, V and δ* from `reps` fresh windows of one parameter state."""
     beta, sig_eps, scale = params
     sigma = true_cov(beta, sig_eps, sig_f, scale)
-    d = np.array([active_bet(simulate(rng, beta, sig_eps, mu_f, sig_f, scale, T))
+    d = np.array([active_bet(simulate(rng, beta, sig_eps, mu_f, sig_f, scale, T), optimiser)
                   for _ in range(reps)])
     d_bar = d.mean(axis=0)
     S, V = float(d_bar @ sigma @ d_bar), self_disagreement(d, sigma)
     return {"sigma": sigma, "d_bar": d_bar, "S": S, "V": V, "delta_star": S / (S + V)}
 
 
-def gate_r(R: np.ndarray, boot_b: int, rng) -> tuple:
+def gate_r(R: np.ndarray, boot_b: int, rng, optimiser=gmv_unconstrained) -> tuple:
     """Feasible Gate-R on one window: (d̂, D̂², V̂, δ̂) with the Ledoit–Wolf metric."""
-    d = active_bet(R)
+    d = active_bet(R, optimiser)
     M = LedoitWolf().fit(R).covariance_
     idx = stationary_bootstrap_indices(len(R), cfg.BOOT_BLOCK, boot_b, rng)
-    v = self_disagreement(np.array([active_bet(R[i]) for i in idx]), M)
+    v = self_disagreement(np.array([active_bet(R[i], optimiser) for i in idx]), M)
     d2 = float(d @ M @ d)
     return d, d2, v, ratio_gate(d2, v)
 
@@ -229,6 +238,62 @@ def table_c(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# ------------------------------------------------------------------ Table D
+D_RULES = ["Gate-R", "Tu-Zhou", "Static", "Aggressive", "Robust", "Oracle"]
+
+
+def _d_truth(args):
+    calib, kind, n, s = args
+    with threadpool_limits(limits=1):
+        seq = np.random.SeedSequence([s["seed"], 99, n, list(OPTIMISERS).index(kind)])
+        rng_u, rng_t = (np.random.default_rng(x) for x in seq.spawn(2))
+        beta, sig_eps = draw_universe(calib, n, rng_u)
+        params = (beta, sig_eps, 1.0)
+        return (kind, n), (params, truth(rng_t, params, calib["mu_f"], calib["sig_f"], s["T"],
+                                         s["truth_reps"], OPTIMISERS[kind]))
+
+
+def _d_windows(args):
+    calib, kind, n, chunk, params, tr, s = args
+    with threadpool_limits(limits=1):
+        rng = np.random.default_rng([s["seed"], 98, n, list(OPTIMISERS).index(kind), chunk])
+        rows = []
+        for _ in range(s["chunk"]):
+            R = simulate(rng, *params[:2], calib["mu_f"], calib["sig_f"], 1.0, s["T"])
+            d, d2, v, delta_r = gate_r(R, s["boot_b"], rng, OPTIMISERS[kind])
+            deltas = {"Gate-R": delta_r, "Tu-Zhou": tu_zhou_plugin(d2, v), "Static": cfg.STATIC_DELTA,
+                      "Aggressive": 1.0, "Robust": 0.0, "Oracle": tr["delta_star"]}
+            row = {"optimiser": kind, "N": n, "S": tr["S"], "V": tr["V"], "V_hat": v}
+            for rule, dl in deltas.items():
+                err = dl * d - tr["d_bar"]
+                row[f"delta_{rule}"], row[f"loss_{rule}"] = dl, float(err @ tr["sigma"] @ err)
+            rows.append(row)
+        return rows
+
+
+def run_constraint_check(calib: dict, n_jobs: int | None = cfg.N_JOBS) -> pd.DataFrame:
+    """Table D: V̂ accuracy and loss relative to the oracle, unconstrained vs long-only."""
+    s = dict(T=cfg.MC_T, seed=cfg.MC_SEED, truth_reps=cfg.MC_D_TRUTH_REPS,
+             boot_b=cfg.MC_D_BOOT_B, chunk=cfg.MC_D_CHUNK)
+    cells = [(calib, k, n, s) for k in OPTIMISERS for n in cfg.MC_N_GRID]
+    with ProcessPoolExecutor(max_workers=n_jobs) as ex:
+        truths = dict(ex.map(_d_truth, cells))
+        jobs = [(calib, k, n, c, *truths[(k, n)], s) for k in OPTIMISERS for n in cfg.MC_N_GRID
+                for c in range(cfg.MC_D_WINDOWS // cfg.MC_D_CHUNK)]
+        df = pd.DataFrame([r for rows in ex.map(_d_windows, jobs) for r in rows])
+    g = df.groupby(["optimiser", "N"], sort=False)
+    out = pd.DataFrame({"windows": g.size(), "true V": g.V.first(),
+                        "V_hat rel. bias": g.V_hat.mean() / g.V.first() - 1,
+                        "V_hat median rel. bias": g.V_hat.median() / g.V.first() - 1,
+                        "mean delta*": g["delta_Oracle"].mean(),
+                        "mean delta Gate-R": g["delta_Gate-R"].mean(),
+                        "mean delta Tu-Zhou": g["delta_Tu-Zhou"].mean()})
+    oracle = g["loss_Oracle"].mean()
+    for r in D_RULES[:-1]:
+        out[f"loss {r}"] = g[f"loss_{r}"].mean() / oracle
+    return out.reset_index()
+
+
 # ------------------------------------------------------------------ entry point
 def load_calibration() -> dict:
     from data_loader import compute_returns, load_index, load_prices
@@ -258,5 +323,11 @@ if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")   # Σ, δ on Windows consoles
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if "--constraint-check" in sys.argv:   # Table D only (~1-2 h); Tables A-C take ~12 h
+        t0 = time.time()
+        tD = run_constraint_check(load_calibration())
+        tD.to_csv(cfg.RESULTS_DIR / "tableD_mc_constraint.csv", index=False, float_format="%.6g")
+        print(tD.round(4).to_string(index=False), f"\n{time.time() - t0:.0f}s")
+        sys.exit(0)
     for name, t in main().items():
         print(f"\n{name}\n{t.round(4).to_string(index=False)}")

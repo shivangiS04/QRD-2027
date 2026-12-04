@@ -96,3 +96,13 @@ def test_gate_p_needs_full_history():
     g = Backtest.gate_from_signal(sig, delta_max=0.6, lookback=36)
     assert g["delta"].iloc[:36].isna().all()
     assert g["delta"].iloc[36:].between(0, 0.6).all()
+
+
+def test_tu_zhou_plugin_is_uncorrected_ratio_gate():
+    """Tu–Zhou plug-in δ = D²/(D²+V); Gate-R replaces π̂1 = D² by the unbiased D² − V."""
+    from disagreement_gate import tu_zhou_plugin
+    assert tu_zhou_plugin(1.0, 0.25) == pytest.approx(0.8)
+    assert tu_zhou_plugin(0.0, 0.1) == 0.0
+    assert tu_zhou_plugin(np.nan, 0.1) == 0.0
+    for d2, v in [(1.0, 0.1), (1.0, 0.9), (0.5, 2.0)]:
+        assert tu_zhou_plugin(d2, v) >= ratio_gate(d2, v)   # plug-in always trusts the optimiser more

@@ -1,0 +1,4 @@
+Comparison,Months,Mean MaxDD A,Mean MaxDD B,Diff,CI Low,CI High,p-value
+Gate-R minus Aggressive,212,-0.229217,-0.253012,0.023795,0.015988,0.066024,0.003200
+Gate-R minus Static,212,-0.229217,-0.239586,0.010369,-0.001555,0.033546,0.070800
+Gate-R minus Tu-Zhou,212,-0.229217,-0.234887,0.005670,0.002080,0.019629,0.019200

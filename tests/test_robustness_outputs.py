@@ -38,3 +38,16 @@ def test_cost_sensitivity_deducts_half_round_trip_times_turnover():
     assert np.allclose(values, expected)
     assert np.isclose(values[0], sharpe_ratio(gross))
     assert values[0] > values[1] > values[2]
+
+
+def test_cost_sensitivity_uses_the_common_period():
+    """A variant that starts later (Gate-P) must not be scored on fewer months than the rest."""
+    months = pd.date_range("2020-01-31", periods=48, freq="ME")
+    rng = np.random.default_rng(1)
+    full = pd.Series(rng.normal(0.01, 0.04, 48), index=months)
+    late = full.iloc[12:]
+    res = {"gross": {("P", "Aggressive"): full, ("P", "Gate-P"): late},
+           "turnover": {("P", "Aggressive"): full * 0 + 0.2, ("P", "Gate-P"): late * 0 + 0.2}}
+    out = cost_sensitivity(res, cost_grid=(0.0,)).set_index("Variant")["Net Sharpe (TC=0.000%)"]
+    assert np.isclose(out["Aggressive"], sharpe_ratio(full.iloc[12:]))
+    assert np.isclose(out["Aggressive"], out["Gate-P"])

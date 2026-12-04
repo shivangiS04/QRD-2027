@@ -1,0 +1,10 @@
+,value
+corr_delta_alpha,0.410513
+mean_abs_diff,0.052294
+mean_delta_gate_r,0.803824
+mean_alpha_bps,0.855087
+ann_vol_gate_r,0.157317
+ann_vol_bps,0.154782
+net_sharpe_gate_r,0.911516
+net_sharpe_bps,0.797664
+spearman_delta_alpha,0.851565

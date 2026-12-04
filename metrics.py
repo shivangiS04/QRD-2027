@@ -234,4 +234,55 @@ def summary_metrics(net: pd.Series, gross: pd.Series, turnover: pd.Series) -> di
         "Avg Turnover": avg_monthly_turnover(turnover),
         "Net Ann. Return": annualised_return(net),
         "Net Sharpe": net_sharpe(gross, turnover),
+        "Net CER": certainty_equivalent(net),
     }
+
+
+# ---------------------------------------------------------------------------
+# Multiple testing (family = all comparisons in one table)
+# ---------------------------------------------------------------------------
+def holm_adjust(p) -> np.ndarray:
+    """Holm (1979) step-down adjusted p-values; controls the family-wise error rate."""
+    p = np.asarray(p, float)
+    order = np.argsort(p)
+    m = len(p)
+    adj = np.maximum.accumulate((m - np.arange(m)) * p[order])
+    out = np.empty(m)
+    out[order] = np.minimum(adj, 1.0)
+    return out
+
+
+def bh_adjust(p) -> np.ndarray:
+    """Benjamini–Hochberg (1995) adjusted p-values; controls the false discovery rate."""
+    p = np.asarray(p, float)
+    order = np.argsort(p)
+    m = len(p)
+    adj = np.minimum.accumulate((m / np.arange(m, 0, -1) * p[order][::-1]))[::-1]
+    out = np.empty(m)
+    out[order] = np.minimum(adj, 1.0)
+    return out
+
+
+def average_drawdown_diff_test(returns_a: pd.DataFrame, returns_b: pd.DataFrame,
+                               block: int = cfg.SR_BOOT_BLOCK, M: int = cfg.SR_BOOT_M,
+                               seed: int = cfg.SR_BOOT_SEED, level: float = cfg.CI_LEVEL) -> dict:
+    """H0: the average over pairs (columns) of MaxDD_a − MaxDD_b is zero.
+
+    Same joint circular block bootstrap as `average_sharpe_diff_test`. Drawdowns are
+    negative numbers, so a positive difference means A has the smaller drawdown.
+    """
+    a, b = returns_a.values, returns_b.values
+    stat = lambda i: float(np.mean([max_drawdown(a[i, k]) - max_drawdown(b[i, k])  # noqa: E731
+                                    for k in range(a.shape[1])]))
+    T = len(a)
+    est = stat(np.arange(T))
+    idx = circular_block_indices(T, block, M, np.random.default_rng(seed))
+    boot = np.array([stat(idx[m]) for m in range(M)])
+    q_lo, q_hi = np.quantile(boot, [(1 - level) / 2, 1 - (1 - level) / 2])
+    # Drawdowns have a skewed bootstrap distribution, so the p-value inverts the same
+    # basic interval as the CI (0 lies outside the 1−α basic CI iff p < α).
+    p = min(1.0, 2 * (min(np.sum(boot >= 2 * est), np.sum(boot <= 2 * est)) + 1) / (M + 1))
+    return {"Mean MaxDD A": float(np.mean([max_drawdown(a[:, k]) for k in range(a.shape[1])])),
+            "Mean MaxDD B": float(np.mean([max_drawdown(b[:, k]) for k in range(b.shape[1])])),
+            "Diff": est, "CI Low": float(2 * est - q_hi), "CI High": float(2 * est - q_lo),
+            "p-value": float(p)}

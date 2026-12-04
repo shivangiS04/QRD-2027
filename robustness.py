@@ -40,10 +40,17 @@ def run_sensitivity_delta_max(backtest: Backtest, grid: list[float] = cfg.DELTA_
 
 
 def run_sensitivity_lookback(backtest: Backtest, grid: list[int] = cfg.LOOKBACK_GRID) -> pd.DataFrame:
-    """Gate-P: net Sharpe for each pair × lookback H (months)."""
+    """Gate-P: net Sharpe for each pair × lookback H (months).
+
+    Every H is scored on the same months: those where the longest H is defined. Otherwise
+    shorter H would also include earlier (e.g. 2008) months and the comparison would mix
+    the effect of H with the effect of the sample period.
+    """
     out = {}
     for pair, _, _ in backtest.pairs:
-        out[pair] = {h: sharpe_ratio(backtest.run_gated(pair, lookback=h)["net"]) for h in grid}
+        nets = {h: backtest.run_gated(pair, lookback=h)["net"] for h in grid}
+        start = max(n.index[0] for n in nets.values())
+        out[pair] = {h: sharpe_ratio(n.loc[start:]) for h, n in nets.items()}
     df = pd.DataFrame(out).T
     df.columns = [f"H={c}" for c in df.columns]
     return df
@@ -173,14 +180,15 @@ def run_volatility_proxy_test(backtest: Backtest, prices: pd.DataFrame | None = 
     }
 
 
-def cost_sensitivity(res: dict, cost_grid: tuple[float, ...] = (0.0, cfg.TC_ROUNDTRIP, 0.005)
-                     ) -> pd.DataFrame:
+def cost_sensitivity(res: dict, cost_grid: tuple[float, ...] = cfg.COST_GRID) -> pd.DataFrame:
     """Net Sharpe of every (pair, variant) under alternative round-trip cost assumptions,
     recomputed from the already-simulated gross returns and turnover (no re-run of the
-    backtest)."""
+    backtest), on the common period where every variant exists (as Table 1b)."""
+    start = max(s.index[0] for s in res["gross"].values())
     rows = []
     for (pair, variant), gross in res["gross"].items():
-        turnover = res["turnover"][(pair, variant)]
+        gross = gross.loc[start:]
+        turnover = res["turnover"][(pair, variant)].loc[start:]
         row = {"Pair": pair, "Variant": variant}
         for tc in cost_grid:
             nr = net_returns(gross, turnover, tc_roundtrip=tc)

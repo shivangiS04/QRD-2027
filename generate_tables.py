@@ -10,9 +10,11 @@ from scipy import stats
 import config as cfg
 import robustness
 from disagreement_gate import stationary_bootstrap_indices
-from metrics import (annualised_return, annualised_vol, average_sharpe_diff_test,
-                     deflated_sharpe_ratio, ledoit_wolf_bootstrap_sharpe_test,
-                     ledoit_wolf_sharpe_test, max_drawdown, sharpe_ratio, summary_metrics)
+from disagreement_gate import tu_zhou_plugin
+from metrics import (annualised_return, annualised_vol, average_drawdown_diff_test,
+                     average_sharpe_diff_test, bh_adjust, deflated_sharpe_ratio, holm_adjust,
+                     ledoit_wolf_bootstrap_sharpe_test, ledoit_wolf_sharpe_test, max_drawdown,
+                     sharpe_ratio, summary_metrics)
 
 
 def load_results() -> dict:
@@ -25,6 +27,16 @@ def common_start(res) -> pd.Timestamp:
     return max(s.index[0] for s in res["net"].values())
 
 
+def _tu_zhou_delta(gate_r: pd.DataFrame) -> pd.Series:
+    return pd.Series([tu_zhou_plugin(d2, v) for d2, v in zip(gate_r["D2"], gate_r["V"])], index=gate_r.index)
+
+
+def _with_adjusted(df: pd.DataFrame, pcol: str) -> pd.DataFrame:
+    """Holm (family-wise) and Benjamini–Hochberg (false discovery) p-values over the
+    whole table: every comparison in it is one family."""
+    return df.assign(**{f"{pcol} Holm": holm_adjust(df[pcol]), f"{pcol} BH": bh_adjust(df[pcol])})
+
+
 def table1_main(res, start=None) -> pd.DataFrame:
     rows = []
     for (pair, v), net in res["net"].items():
@@ -34,6 +46,7 @@ def table1_main(res, start=None) -> pd.DataFrame:
         delta = {"Aggressive": 1.0, "Robust": 0.0, "Static": cfg.STATIC_DELTA,
                  "Gate-P": res["gate"][pair]["delta"].reindex(idx).mean(),
                  "Gate-R": res["gate_r"][pair]["delta"].reindex(idx).mean(),
+                 "Tu-Zhou": _tu_zhou_delta(res["gate_r"][pair]).reindex(idx).mean(),
                  "Matched": res["gate_r"][pair]["delta"].reindex(idx).mean()}[v]
         rows.append({"Pair": pair, "Variant": v, "Start": net.index[0].date(), "Months": len(net),
                      **m, "Mean delta": float(delta)})
@@ -52,7 +65,7 @@ def table2_sharpe_tests(res, main: str = cfg.MAIN_VARIANT) -> pd.DataFrame:
             rows.append({"Pair": pair, "Comparison": f"{main} vs {other}", "Months": len(common),
                          f"SR {main}": sharpe_ratio(g_c), "SR Other": sharpe_ratio(o_c),
                          "SR Diff": sharpe_ratio(g_c) - sharpe_ratio(o_c), "z": z, "p-value": p})
-    return pd.DataFrame(rows)
+    return _with_adjusted(pd.DataFrame(rows), "p-value")
 
 
 def table2b_bootstrap_tests(res, main: str = cfg.MAIN_VARIANT,
@@ -71,11 +84,13 @@ def table2b_bootstrap_tests(res, main: str = cfg.MAIN_VARIANT,
             for b in blocks:
                 row[f"p boot (b={b})"] = ledoit_wolf_bootstrap_sharpe_test(g_c, o_c, block=b)
             rows.append(row)
-    return pd.DataFrame(rows)
+    return _with_adjusted(pd.DataFrame(rows), f"p boot (b={cfg.SR_BOOT_BLOCK})")
 
 
 AVERAGE_GAP_COMPARISONS = [("Gate-R", "Static"), ("Gate-R", "Gate-P"),
-                           ("Gate-P", "Static"), ("Gate-R", "Aggressive")]
+                           ("Gate-P", "Static"), ("Gate-R", "Aggressive"),
+                           ("Gate-R", "Tu-Zhou"), ("Gate-R", "Matched")]
+DRAWDOWN_COMPARISONS = [("Gate-R", "Aggressive"), ("Gate-R", "Static"), ("Gate-R", "Tu-Zhou")]
 
 
 def table2c_average_gap(res, start=None) -> pd.DataFrame:
@@ -91,6 +106,34 @@ def table2c_average_gap(res, start=None) -> pd.DataFrame:
         rows.append({"Comparison": f"{a} minus {b}", "Months": len(common),
                      **average_sharpe_diff_test(A.loc[common], B.loc[common])})
     return pd.DataFrame(rows)
+
+
+def table17_drawdown_gap(res, start=None) -> pd.DataFrame:
+    """Joint block-bootstrap test of the average max-drawdown gap (gross) across pairs."""
+    start = common_start(res) if start is None else start
+    pairs = list(res["gate"])
+    frame = lambda v: pd.DataFrame({p: res["gross"][(p, v)].loc[start:] for p in pairs})  # noqa: E731
+    rows = []
+    for a, b in DRAWDOWN_COMPARISONS:
+        A, B = frame(a), frame(b)
+        common = A.dropna().index.intersection(B.dropna().index)
+        rows.append({"Comparison": f"{a} minus {b}", "Months": len(common),
+                     **average_drawdown_diff_test(A.loc[common], B.loc[common])})
+    return pd.DataFrame(rows)
+
+
+def table16_rf_sensitivity(res, start=None, grid=cfg.RF_GRID) -> pd.DataFrame:
+    """Average net Sharpe by variant (common period) under alternative constant risk-free
+    rates, with the rank of each variant: does the ordering depend on the rate?"""
+    start = common_start(res) if start is None else start
+    cols = {}
+    for rf in grid:
+        rf_m = (1 + rf) ** (1 / 12) - 1
+        mean_sr = pd.Series({v: np.mean([sharpe_ratio(res["net"][(p, v)].loc[start:], rf_monthly=rf_m)
+                                         for p in res["gate"]]) for v in cfg.VARIANTS})
+        cols[f"SR (rf={rf:.1%})"] = mean_sr
+        cols[f"Rank (rf={rf:.1%})"] = mean_sr.rank(ascending=False).astype(int)
+    return pd.DataFrame(cols)
 
 
 def table11_bps(bps: dict) -> pd.Series:
@@ -173,7 +216,8 @@ def table13_bootstrap_ci(res: dict, main: str = cfg.MAIN_VARIANT) -> pd.DataFram
     pairs = list(res["gate"].keys())
     sr = lambda x: sharpe_ratio(x) if len(x) > 2 else np.nan  # noqa: E731
     rows = []
-    pooled = {v: _pooled_series(res, v, pairs) for v in cfg.VARIANTS}
+    start = common_start(res)   # every row on the same months, so rows are comparable
+    pooled = {v: _pooled_series(res, v, pairs).loc[start:] for v in cfg.VARIANTS}
     for v, s in pooled.items():
         lo, hi = bootstrap_ci(s, sr)
         rows.append({"Target": f"Mean Net Sharpe ({v})", "Estimate": sr(s.values),
@@ -203,6 +247,8 @@ def main(res: dict | None = None) -> dict:
         "table5": table5_subperiods(res),
         "table2b": table2b_bootstrap_tests(res),
         "table2c": table2c_average_gap(res),
+        "table16": table16_rf_sensitivity(res),
+        "table17": table17_drawdown_gap(res),
     }
     tables["table1"].to_csv(out / "table1_main_results.csv", index=False, float_format="%.6f")
     tables["table1_common"].to_csv(out / "table1b_common_period.csv", index=False, float_format="%.6f")
@@ -211,6 +257,8 @@ def main(res: dict | None = None) -> dict:
     tables["table2b"].to_csv(out / "table2b_sharpe_tests_bootstrap.csv", index=False, float_format="%.6f")
     tables["table2c"].to_csv(out / "table2c_average_sharpe_gap.csv", index=False, float_format="%.6f")
     tables["table5"].to_csv(out / "table5_subperiods.csv", index=False, float_format="%.6f")
+    tables["table16"].to_csv(out / "table16_rf_sensitivity.csv", float_format="%.6f")
+    tables["table17"].to_csv(out / "table17_drawdown_gap.csv", index=False, float_format="%.6f")
 
     rob = res.get("robustness", {})
     if rob:

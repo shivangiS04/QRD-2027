@@ -15,7 +15,7 @@ from threadpoolctl import threadpool_limits
 import config as cfg
 from data_loader import compute_returns
 from disagreement_gate import (DISTANCES, blend_weights, compute_gate, ratio_gate,
-                               self_disagreement, stationary_bootstrap_indices)
+                               self_disagreement, stationary_bootstrap_indices, tu_zhou_plugin)
 
 log = logging.getLogger(__name__)
 
@@ -351,6 +351,8 @@ class Backtest:
                 "Static": self.blend(an, rn, const(cfg.STATIC_DELTA)),
                 "Gate-P": self.blend(an, rn, gate["delta"]),
                 "Gate-R": self.blend(an, rn, gate_r["delta"]),
+                "Tu-Zhou": self.blend(an, rn, pd.Series(
+                    [tu_zhou_plugin(d2, v) for d2, v in zip(gate_r["D2"], gate_r["V"])], index=gate_r.index)),
                 "Matched": self.blend(an, rn, const(float(gate_r["delta"].mean()))),
             }
             for v, W in variants.items():

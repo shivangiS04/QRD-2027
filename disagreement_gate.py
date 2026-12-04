@@ -86,6 +86,16 @@ def ratio_gate(d2: float, v: float) -> float:
     return float(min(1.0, max(0.0, 1.0 - v / d2)))
 
 
+def tu_zhou_plugin(d2: float, v: float) -> float:
+    """Tu–Zhou δ* = π1/(π1 + π2) with plug-in π̂1 = D², π̂2 = V (no bias correction).
+
+    Gate-R is the same formula with the unbiased π̂1 = D² − V, since E[D²] = S + V.
+    """
+    if not (np.isfinite(d2) and np.isfinite(v)) or d2 <= 0 or d2 + v <= 0:
+        return 0.0
+    return float(d2 / (d2 + v))
+
+
 # ------------------------------------------------------------------------ blend
 def blend_weights(w_a, w_r, delta_t) -> np.ndarray:
     """δ on the aggressive portfolio, (1 − δ) on the robust one."""

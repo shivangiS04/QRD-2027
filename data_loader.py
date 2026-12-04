@@ -123,8 +123,13 @@ def load_prices(force_download: bool = False) -> pd.DataFrame:
         if prices.empty:
             raise RuntimeError("Price download returned no data.")
         prices.to_parquet(cfg.PRICES_CACHE)
-    prices = prices.loc[cfg.START_DATE: cfg.END_DATE]
-    return clean_prices(prices)
+    prices = clean_prices(prices.loc[cfg.START_DATE: cfg.END_DATE])
+    if cfg.BALANCED:
+        keep = prices.loc[:cfg.BALANCED_CUTOFF].notna().any()
+        log.info("Balanced panel: keeping %d of %d tickers trading by %s",
+                 int(keep.sum()), len(keep), cfg.BALANCED_CUTOFF)
+        prices = prices.loc[:, keep]
+    return prices
 
 
 def load_index(force_download: bool = False) -> pd.Series:

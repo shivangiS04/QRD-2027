@@ -16,7 +16,7 @@ from metrics import sharpe_ratio  # noqa: E402
 
 # Validated categorical palette (fixed order) and neutral inks.
 SERIES = {"Aggressive": "#257de0", "Robust": "#f47230", "Static": "#00b894",
-          "Gate-P": "#9aa0a6", "Gate-R": "#6a4ce2", "Matched": "#d4a017"}
+          "Gate-P": "#9aa0a6", "Gate-R": "#6a4ce2", "Tu-Zhou": "#c2185b", "Matched": "#d4a017"}
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 SHADE = "#efefef"
 BLUE_RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]

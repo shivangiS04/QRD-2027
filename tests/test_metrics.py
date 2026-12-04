@@ -30,3 +30,18 @@ def test_certainty_equivalent_decreases_with_gamma():
     cer_low = certainty_equivalent(r, gamma=2.0)
     cer_high = certainty_equivalent(r, gamma=10.0)
     assert cer_high < cer_low
+
+
+def test_holm_and_bh_adjustments():
+    from metrics import bh_adjust, holm_adjust
+    p = [0.01, 0.04, 0.03, 0.005]
+    np.testing.assert_allclose(holm_adjust(p), [0.03, 0.06, 0.06, 0.02])
+    np.testing.assert_allclose(bh_adjust(p), [0.02, 0.04, 0.04, 0.02])
+    assert (holm_adjust(p) >= bh_adjust(p)).all() and (bh_adjust(p) >= np.array(p)).all()
+
+
+def test_average_drawdown_gap_of_identical_series_is_zero():
+    from metrics import average_drawdown_diff_test
+    R = pd.DataFrame(np.random.default_rng(1).normal(0.01, 0.05, (60, 3)))
+    out = average_drawdown_diff_test(R, R, M=99)
+    assert out["Diff"] == 0 and out["p-value"] == 1.0

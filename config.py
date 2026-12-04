@@ -8,15 +8,22 @@ from pathlib import Path
 UNIVERSE = os.environ.get("QRD_UNIVERSE", "nifty50")
 assert UNIVERSE in ("nifty50", "nifty100"), f"QRD_UNIVERSE must be nifty50 or nifty100, got {UNIVERSE!r}"
 _SUB = "" if UNIVERSE == "nifty50" else UNIVERSE
+# Survivorship check: QRD_BALANCED=1 keeps only stocks already trading before
+# BALANCED_CUTOFF and writes to its own "balanced" sub-folders (prices are shared).
+BALANCED = os.environ.get("QRD_BALANCED", "0") == "1"
+BALANCED_CUTOFF = "2005-12-31"   # a full covariance window before the first rebalance date
 
 ROOT = Path(__file__).resolve().parent
+_PRICE_DIR = ROOT / "data" / _SUB
+if BALANCED:
+    _SUB = str(Path(_SUB) / "balanced")
 DATA_DIR = ROOT / "data" / _SUB
 RESULTS_DIR = ROOT / "results" / _SUB
 FIGURES_DIR = ROOT / "figures" / _SUB
 for _d in (DATA_DIR, RESULTS_DIR, FIGURES_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
-PRICES_CACHE = DATA_DIR / f"{UNIVERSE}_prices.parquet"
+PRICES_CACHE = _PRICE_DIR / f"{UNIVERSE}_prices.parquet"
 INDEX_CACHE = ROOT / "data" / "nifty50_index.parquet"
 INDIA_VIX_CACHE = ROOT / "data" / "india_vix.parquet"
 WEIGHTS_CACHE = DATA_DIR / "weights_cache.pkl"
@@ -120,6 +127,8 @@ RF_MONTHLY = (1 + RF_ANNUAL) ** (1 / 12) - 1
 RF_DAILY = (1 + RF_ANNUAL) ** (1 / 252) - 1
 
 CER_GAMMA = 5.0          # risk aversion for the certainty-equivalent return (annualised)
+COST_GRID = (0.0, TC_ROUNDTRIP, 0.005)   # round-trip costs for the cost-sensitivity table
+RF_GRID = (0.04, RF_ANNUAL, 0.08)        # annual risk-free rates for the ranking check
 
 # ---------------------------------------------------------------------------
 # Reporting
@@ -131,7 +140,8 @@ SUBPERIODS = {
 }
 HIGH_VOL_THRESHOLD = 0.25  # annualised 21-day vol for shading in Figure 1
 # Matched = constant δ equal to Gate-R's mean δ (hindsight diagnostic, not investable).
-VARIANTS = ["Aggressive", "Robust", "Static", "Gate-P", "Gate-R", "Matched"]
+# Tu-Zhou = plug-in δ = D²/(D² + V), the Tu–Zhou (2011) formula without Gate-R's bias correction.
+VARIANTS = ["Aggressive", "Robust", "Static", "Gate-P", "Gate-R", "Tu-Zhou", "Matched"]
 MAIN_VARIANT = "Gate-R"
 PRIMARY_PAIR = "MinVar vs EW"
 
@@ -176,3 +186,9 @@ MC_SEED = 2027
 MC_S2_DISPERSION = (0.5, 1.5)     # S2: β dispersion multiplier range (total variance held fixed)
 MC_S3_SCALE = (0.5, 2.0)          # S3: return-scale multiplier range
 MC_MIN_IDIO_SHARE = 0.05          # S2 floor: idiosyncratic variance ≥ this share of total
+# Table D: constraint check. Independent S1 windows, unconstrained GMV and long-only
+# min-variance (the backtest's optimiser) vs 1/N; adds the Tu–Zhou plug-in rule.
+MC_D_WINDOWS = 120                # independent windows per (optimiser, N)
+MC_D_BOOT_B = 100                 # bootstrap resamples per window (long-only solves are slow)
+MC_D_TRUTH_REPS = 1000            # fresh windows for the true d̄, S, V
+MC_D_CHUNK = 10                   # windows per worker job
