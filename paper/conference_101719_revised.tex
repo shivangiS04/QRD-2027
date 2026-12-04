@@ -465,7 +465,7 @@ Table~\ref{tab:sharpe_tests} lists the pairwise Sharpe-difference tests on Nifty
 MaxSharpe--ERC & Gate-P     & $-2.25$ & 0.025 & 0.031 & 1.000 & 0.295 \\
 InvVol--ERC    & Aggressive & $+2.15$ & 0.031 & 0.040 & 1.000 & 0.314 \\
 InvVol--ERC    & Robust     & $-2.92$ & 0.003 & 0.008 & 0.201 & 0.069 \\
-InvVol--ERC    & Static     & $-3.04$ & 0.002 & 0.006 & 0.142 & 0.069 \\
+InvVol--ERC    & Static     & $-3.03$ & 0.002 & 0.006 & 0.142 & 0.069 \\
 InvVol--ERC    & Gate-P     & $-3.11$ & 0.002 & 0.004 & 0.113 & 0.069 \\
 InvVol--ERC    & Matched    & $-2.42$ & 0.016 & 0.025 & 0.888 & 0.234 \\
 \bottomrule
@@ -486,12 +486,12 @@ InvVol--ERC    & Matched    & $-2.42$ & 0.016 & 0.025 & 0.888 & 0.234 \\
 \toprule
 \textbf{Pair} & \textbf{vs.} & $z$ & $p$ & $p_{\text{boot}}$ & $p_{\text{Holm}}$ & $p_{\text{BH}}$ \\
 \midrule
-MaxSharpe--EW & Robust      & $+2.50$ & 0.012 & 0.019 & 0.626 & 0.068 \\
+MaxSharpe--EW & Robust      & $+2.50$ & 0.013 & 0.019 & 0.626 & 0.068 \\
 HRP--EW       & Aggressive  & $-2.86$ & 0.004 & 0.008 & 0.231 & 0.042 \\
 HRP--EW       & Robust      & $+2.76$ & 0.006 & 0.009 & 0.309 & 0.048 \\
 HRP--EW       & Static      & $+2.53$ & 0.011 & 0.017 & 0.578 & 0.068 \\
 HRP--EW       & Gate-P      & $+2.91$ & 0.004 & 0.007 & 0.205 & 0.042 \\
-HRP--EW       & Tu--Zhou    & $-2.35$ & 0.019 & 0.047 & 0.914 & 0.082 \\
+HRP--EW       & Tu--Zhou    & $-2.34$ & 0.019 & 0.047 & 0.914 & 0.082 \\
 HRP--ERC      & Aggressive  & $-2.36$ & 0.018 & 0.028 & 0.906 & 0.082 \\
 HRP--ERC      & Robust      & $+2.65$ & 0.008 & 0.011 & 0.419 & 0.054 \\
 HRP--ERC      & Static      & $+2.30$ & 0.022 & 0.022 & 0.997 & 0.087 \\
@@ -507,7 +507,7 @@ LW-MinVar--EW & Robust      & $+2.09$ & 0.037 & 0.042 & 1.000 & 0.130 \\
 \end{tabular}
 \end{footnotesize}
 \vspace{2pt}
-\par\noindent\footnotesize See Table~\ref{tab:sharpe_tests}.
+\par\noindent\footnotesize As Table~\ref{tab:sharpe_tests}, except that with 3-month blocks the bootstrap rejects in 17 cases rather than 16.
 \end{table}
 
 \textbf{Average gap across pairs.} The pairwise tests do not address the average differences in Tables~\ref{tab:main_n50} and~\ref{tab:main_n100}. Table~\ref{tab:avg_gap} tests them directly, resampling months jointly across the ten pairs (5-month blocks, 4,999 resamples) so that the dependence between pairs is kept. No average gap is significant on either universe. Gate-R and its hindsight-matched constant are within 0.008 of each other on both universes ($p = 0.29$ and $0.70$): the time variation of Gate-R's weight neither adds nor costs Sharpe ratio, and its value lies in choosing the level of the weight for each pair without hindsight.
@@ -548,7 +548,7 @@ Gate-R $-$ Matched    & $-$0.008 & $[-0.023,\ 0.007]$ & 0.29 & $-$0.003 & $[-0.0
 \textbf{Variant} & \textbf{Nifty 50} & \textbf{Nifty 100} \\
 \midrule
 Aggressive & 0.994 & 0.996 \\
-Robust     & 0.991 & 0.990 \\
+Robust     & 0.991 & 0.989 \\
 Static     & 0.994 & 0.995 \\
 Gate-P     & 0.999 & 0.999 \\
 Gate-R     & 0.994 & 0.996 \\
@@ -680,7 +680,7 @@ LW--ERC  & 0.68 & 0.27 & 0.08 \\
 MV--EW   & 0.638 & 0.210 & 0.015 \\
 MV--ERC  & 0.695 & 0.232 & 0.119 \\
 MS--EW   & 0.576 & 0.189 & 0.010 \\
-MS--ERC  & 0.522 & 0.137 & 0.005 \\
+MS--ERC  & 0.522 & 0.137 & 0.006 \\
 HRP--EW  & 0.329 & 0.065 & 0.041 \\
 HRP--ERC & 0.499 & 0.142 & 0.069 \\
 IV--EW   & 0.179 & 0.048 & 0.111 \\
@@ -731,7 +731,7 @@ Average  & .816 & \textbf{.857} & .832 & .847 & \textbf{.992} & .942 & .937 & .9
 
 Table~\ref{tab:delta_sens} reports Gate-P net Sharpe for $\delta_{\max} \in \{0.4, \ldots, 0.8\}$. For the maximum Sharpe pairs it rises with $\delta_{\max}$ (MaxSharpe vs ERC from 1.079 to 1.131); for the other pairs it varies by at most 0.013.
 
-Table~\ref{tab:lookback} reports Gate-P net Sharpe for lookbacks $H$ of 12 to 60 months, with every $H$ scored over the same months (those where $H = 60$ is defined, from early 2011). For most pairs net Sharpe rises slightly from $H = 12$ to $H = 36$ and is flat thereafter: the baseline $H = 36$ is within 0.01 of the best $H$ for every pair. (Scoring each $H$ on its own window instead mixes the effect of $H$ with that of including or excluding 2008--2009, and produces a spurious peak at $H = 36$.) The baseline settings were fixed before the results were computed, and these tables show that they are not a tuned optimum.
+Table~\ref{tab:lookback} reports Gate-P net Sharpe for lookbacks $H$ of 12 to 60 months, with every $H$ scored over the same months (those where $H = 60$ is defined, from early 2011). For most pairs net Sharpe rises slightly from $H = 12$ to $H = 36$ and is flat thereafter: the baseline $H = 36$ is within 0.011 of the best $H$ for every pair. (Scoring each $H$ on its own window instead mixes the effect of $H$ with that of including or excluding 2008--2009, and produces a spurious peak at $H = 36$.) The baseline settings were fixed before the results were computed, and these tables show that they are not a tuned optimum.
 
 % ---- TABLE: Delta Sensitivity ----
 \begin{table}[t]
