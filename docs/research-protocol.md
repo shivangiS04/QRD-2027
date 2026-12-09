@@ -26,9 +26,9 @@ a reported number.
 | `test_gmv_disagreement_equals_excess_variance` | Proposition 3(a): ‖w_GMV − w_R‖²_Σ = σ²_R − σ²_GMV |
 | `test_scale_invariance`, `test_ratio_gate_scale_invariant` | Scaling returns by s leaves weights and δ unchanged |
 | `test_truth_matches_gmv_theory` | MC truth: V = σ²_GMV (N−1)/(T−N−1), d̄ = w* − 1/N |
+| `test_resampler.py` | Bayesian weights are positive, blocked and have bootstrap variance; pseudo-samples match weighted moments; at high N/T the stationary bootstrap's V̂ explodes and the Bayesian one does not |
 | `test_small_run_obeys_propositions` | MC: E[D²] = S + V, oracle beats both standalone strategies, δ* flat in S3 |
 | `test_s2_holds_total_variance_fixed`, `test_s3_scales_covariance` | Scenario designs do what the paper says |
-| `test_resampler.py` | Bayesian weights are positive, blocked and have bootstrap variance; pseudo-samples match weighted moments; at high N/T the stationary bootstrap's V̂ explodes and the Bayesian one does not |
 
 ## Adding a strategy
 
