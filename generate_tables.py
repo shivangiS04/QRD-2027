@@ -317,6 +317,9 @@ def main(res: dict | None = None) -> dict:
 
     tables["table14"] = robustness.cost_sensitivity(res)
     tables["table14"].to_csv(out / "table14_cost_sensitivity.csv", index=False, float_format="%.6f")
+
+    tables["table19"] = robustness.trust_validation(res)
+    tables["table19"].to_csv(out / "table19_trust_validation.csv", float_format="%.6f")
     return tables
 
 

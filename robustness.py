@@ -275,3 +275,53 @@ def run_block_length_sensitivity(backtest: Backtest, grid: list[int] = cfg.BOOT_
         cfg.BOOT_BLOCK, backtest.use_cache = saved_block, saved_cache
         backtest.boot, backtest._gate_r_cache = None, {}
     return pd.DataFrame(rows).pivot(index="pair", columns="block").reindex([p for p, _, _ in backtest.pairs])
+
+
+# ---------------------------------------------------------------------------
+# Trust validation: does the gate's δ forecast how the optimiser fares next month?
+# ---------------------------------------------------------------------------
+def _ols_newey_west(y: np.ndarray, x: np.ndarray, lags: int) -> tuple[np.ndarray, np.ndarray]:
+    """OLS of y on [1, x]; returns (params, Newey-West t-statistics, Bartlett kernel)."""
+    X = np.column_stack([np.ones(len(x)), x])
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+    u = X * (y - X @ beta)[:, None]
+    S = u.T @ u
+    for lag in range(1, min(lags, len(y) - 1) + 1):
+        G = u[lag:].T @ u[:-lag]
+        S += (1 - lag / (lags + 1)) * (G + G.T)
+    XtX_inv = np.linalg.inv(X.T @ X)
+    se = np.sqrt(np.diag(XtX_inv @ S @ XtX_inv))
+    return beta, beta / se
+
+
+def _monthly_log_rv(daily: pd.Series) -> pd.Series:
+    """log of the mean squared daily return in each calendar month (realised variance)."""
+    return np.log((daily ** 2).groupby(daily.index.to_period("M")).mean())
+
+
+def trust_validation(res: dict, lags: int = cfg.TRUST_NW_LAGS) -> pd.DataFrame:
+    """Does δ_t forecast the optimiser's realised risk advantage over the next month?
+
+    benefit_{t+1} = log(RV_robust / RV_aggressive) in the holding month after t (positive:
+    the optimiser was less risky), scale-free like Gate-R's δ. Per pair: OLS slope of the
+    benefit on δ_t with a Newey-West t-statistic, and Spearman correlations for Gate-R and
+    Gate-P. δ is dated t and the returns come after t, so there is no look-ahead. The last
+    row ranks the pairs: Spearman of each pair's mean δ against its mean benefit.
+    """
+    rows = []
+    for pair, gate_r in res["gate_r"].items():
+        benefit = (_monthly_log_rv(res["daily_net"][(pair, "Robust")])
+                   - _monthly_log_rv(res["daily_net"][(pair, "Aggressive")]))
+        lead = lambda s: pd.Series(s.values, index=s.index.to_period("M") + 1)  # noqa: E731
+        df = pd.concat({"benefit": benefit, "delta_r": lead(gate_r["delta"].astype(float)),
+                        "delta_p": lead(res["gate"][pair]["delta"].astype(float))}, axis=1)
+        df = df.dropna(subset=["benefit", "delta_r"])
+        beta, t = _ols_newey_west(df["benefit"].values, df["delta_r"].values, lags)
+        rows.append({"pair": pair, "months": len(df), "mean_delta_gate_r": df["delta_r"].mean(),
+                     "mean_benefit": df["benefit"].mean(), "slope_gate_r": beta[1], "t_nw_gate_r": t[1],
+                     "spearman_gate_r": df["delta_r"].corr(df["benefit"], method="spearman"),
+                     "spearman_gate_p": df["delta_p"].corr(df["benefit"], method="spearman")})
+    out = pd.DataFrame(rows).set_index("pair")
+    out.loc["Across pairs (Spearman of pair means)", "spearman_gate_r"] = (
+        out["mean_delta_gate_r"].corr(out["mean_benefit"], method="spearman"))
+    return out
