@@ -198,86 +198,6 @@ def cost_sensitivity(res: dict, cost_grid: tuple[float, ...] = cfg.COST_GRID) ->
 
 
 # ---------------------------------------------------------------------------
-# H1: Gate-R vs the analytical shrinkage intensity (unconstrained GMV vs 1/N)
-# ---------------------------------------------------------------------------
-def _gmv_unconstrained(R: np.ndarray) -> np.ndarray:
-    S = np.cov(R, rowvar=False)
-    w = np.linalg.solve(S, np.ones(S.shape[0]))
-    return w / w.sum()
-
-
-def bps_alpha(R: np.ndarray) -> float:
-    """Consistent shrinkage intensity of Bodnar, Parolya & Schmid (2018) toward 1/N.
-
-    R_b = (1 - c)(b'Sb)(1'S^-1 1) - 1,  alpha = (1 - c)R_b / (c + (1 - c)R_b),  c = N/T.
-    TODO(verify): check against eqs. 2.24-2.26 of the paper.
-    """
-    T, N = R.shape
-    c = N / T
-    S = np.cov(R, rowvar=False)
-    b, one = np.full(N, 1.0 / N), np.ones(N)
-    r_b = (1 - c) * (b @ S @ b) * (one @ np.linalg.solve(S, one)) - 1
-    return float(np.clip((1 - c) * r_b / (c + (1 - c) * r_b), 0.0, 1.0))
-
-
-def run_bps_validation(backtest: Backtest) -> dict:
-    """Compare Gate-R's delta with the analytical intensity on the same unconstrained GMV."""
-    rows, w_r, w_b = {}, {}, {}
-    for t in backtest.sim_dates:
-        elig, window = backtest._eligible_window(t)
-        R = window.values
-        T, N = R.shape
-        M = backtest.covs[t][1]
-        w, b = _gmv_unconstrained(R), np.full(N, 1.0 / N)
-        rng = np.random.default_rng([cfg.BOOT_SEED, int(t.strftime("%Y%m%d"))])
-        idx = stationary_bootstrap_indices(T, cfg.BOOT_BLOCK, cfg.BOOT_B, rng)
-        d_boot = np.array([_gmv_unconstrained(R[i]) - b for i in idx])
-        d = w - b
-        delta = ratio_gate(float(d @ M @ d), self_disagreement(d_boot, M))
-        alpha = bps_alpha(R)
-        rows[t] = {"delta_gate_r": delta, "alpha_bps": alpha, "c": N / T}
-        w_r[t] = pd.Series(delta * w + (1 - delta) * b, index=elig)
-        w_b[t] = pd.Series(alpha * w + (1 - alpha) * b, index=elig)
-    df = pd.DataFrame(rows).T
-    frame = lambda x: pd.DataFrame(x).T.reindex(columns=backtest.tickers).fillna(0.0)  # noqa: E731
-    net_r, net_b = backtest.simulate(frame(w_r))["net"], backtest.simulate(frame(w_b))["net"]
-    summary = pd.Series({
-        "corr_delta_alpha": df["delta_gate_r"].corr(df["alpha_bps"]),
-        "mean_abs_diff": (df["delta_gate_r"] - df["alpha_bps"]).abs().mean(),
-        "mean_delta_gate_r": df["delta_gate_r"].mean(),
-        "mean_alpha_bps": df["alpha_bps"].mean(),
-        "ann_vol_gate_r": annualised_vol(net_r),
-        "ann_vol_bps": annualised_vol(net_b),
-        "net_sharpe_gate_r": sharpe_ratio(net_r),
-        "net_sharpe_bps": sharpe_ratio(net_b),
-    })
-    return {"series": df, "summary": summary}
-
-
-def run_block_length_sensitivity(backtest: Backtest, grid: list[int] = cfg.BOOT_BLOCK_GRID) -> pd.DataFrame:
-    """Gate-R net Sharpe (common period, as in Table 1) and mean δ (full period) for each
-    mean block length (days) of the stationary bootstrap. Re-runs the bootstrap once per
-    block length; the bootstrap cache is neither read nor written."""
-    start = backtest.run_gated(backtest.pairs[0][0])["net"].index[0]   # first Gate-P month
-    saved_block, saved_cache = cfg.BOOT_BLOCK, backtest.use_cache
-    backtest.use_cache = False
-    rows = []
-    try:
-        for block in grid:
-            cfg.BOOT_BLOCK = block
-            backtest.boot, backtest._gate_r_cache = None, {}
-            for pair, _, _ in backtest.pairs:
-                res = backtest.run_gate_r(pair)
-                rows.append({"pair": pair, "block": block,
-                             "gate_r_net_sharpe": sharpe_ratio(res["net"].loc[start:]),
-                             "mean_delta": float(res["delta"].mean())})
-    finally:
-        cfg.BOOT_BLOCK, backtest.use_cache = saved_block, saved_cache
-        backtest.boot, backtest._gate_r_cache = None, {}
-    return pd.DataFrame(rows).pivot(index="pair", columns="block").reindex([p for p, _, _ in backtest.pairs])
-
-
-# ---------------------------------------------------------------------------
 # Extensions (run_extensions.py): turnover-aware gate, κ-scaled V, fuller costs, time-varying rf.
 # All are scored on the common period `start` used by the paper's main tables.
 # ---------------------------------------------------------------------------
@@ -355,3 +275,83 @@ def rf_timevarying(res: dict, rf_monthly: pd.Series, start) -> pd.DataFrame:
     out["Rank (constant)"] = out["SR (constant rf)"].rank(ascending=False).astype(int)
     out["Rank (time-varying)"] = out["SR (time-varying rf)"].rank(ascending=False).astype(int)
     return out
+
+
+# ---------------------------------------------------------------------------
+# H1: Gate-R vs the analytical shrinkage intensity (unconstrained GMV vs 1/N)
+# ---------------------------------------------------------------------------
+def _gmv_unconstrained(R: np.ndarray) -> np.ndarray:
+    S = np.cov(R, rowvar=False)
+    w = np.linalg.solve(S, np.ones(S.shape[0]))
+    return w / w.sum()
+
+
+def bps_alpha(R: np.ndarray) -> float:
+    """Consistent shrinkage intensity of Bodnar, Parolya & Schmid (2018) toward 1/N.
+
+    R_b = (1 - c)(b'Sb)(1'S^-1 1) - 1,  alpha = (1 - c)R_b / (c + (1 - c)R_b),  c = N/T.
+    TODO(verify): check against eqs. 2.24-2.26 of the paper.
+    """
+    T, N = R.shape
+    c = N / T
+    S = np.cov(R, rowvar=False)
+    b, one = np.full(N, 1.0 / N), np.ones(N)
+    r_b = (1 - c) * (b @ S @ b) * (one @ np.linalg.solve(S, one)) - 1
+    return float(np.clip((1 - c) * r_b / (c + (1 - c) * r_b), 0.0, 1.0))
+
+
+def run_bps_validation(backtest: Backtest) -> dict:
+    """Compare Gate-R's delta with the analytical intensity on the same unconstrained GMV."""
+    rows, w_r, w_b = {}, {}, {}
+    for t in backtest.sim_dates:
+        elig, window = backtest._eligible_window(t)
+        R = window.values
+        T, N = R.shape
+        M = backtest.covs[t][1]
+        w, b = _gmv_unconstrained(R), np.full(N, 1.0 / N)
+        rng = np.random.default_rng([cfg.BOOT_SEED, int(t.strftime("%Y%m%d"))])
+        idx = stationary_bootstrap_indices(T, cfg.BOOT_BLOCK, cfg.BOOT_B, rng)
+        d_boot = np.array([_gmv_unconstrained(R[i]) - b for i in idx])
+        d = w - b
+        delta = ratio_gate(float(d @ M @ d), self_disagreement(d_boot, M))
+        alpha = bps_alpha(R)
+        rows[t] = {"delta_gate_r": delta, "alpha_bps": alpha, "c": N / T}
+        w_r[t] = pd.Series(delta * w + (1 - delta) * b, index=elig)
+        w_b[t] = pd.Series(alpha * w + (1 - alpha) * b, index=elig)
+    df = pd.DataFrame(rows).T
+    frame = lambda x: pd.DataFrame(x).T.reindex(columns=backtest.tickers).fillna(0.0)  # noqa: E731
+    net_r, net_b = backtest.simulate(frame(w_r))["net"], backtest.simulate(frame(w_b))["net"]
+    summary = pd.Series({
+        "corr_delta_alpha": df["delta_gate_r"].corr(df["alpha_bps"]),
+        "mean_abs_diff": (df["delta_gate_r"] - df["alpha_bps"]).abs().mean(),
+        "mean_delta_gate_r": df["delta_gate_r"].mean(),
+        "mean_alpha_bps": df["alpha_bps"].mean(),
+        "ann_vol_gate_r": annualised_vol(net_r),
+        "ann_vol_bps": annualised_vol(net_b),
+        "net_sharpe_gate_r": sharpe_ratio(net_r),
+        "net_sharpe_bps": sharpe_ratio(net_b),
+    })
+    return {"series": df, "summary": summary}
+
+
+def run_block_length_sensitivity(backtest: Backtest, grid: list[int] = cfg.BOOT_BLOCK_GRID) -> pd.DataFrame:
+    """Gate-R net Sharpe (common period, as in Table 1) and mean δ (full period) for each
+    mean block length (days) of the stationary bootstrap. Re-runs the bootstrap once per
+    block length; the bootstrap cache is neither read nor written."""
+    start = backtest.run_gated(backtest.pairs[0][0])["net"].index[0]   # first Gate-P month
+    saved_block, saved_cache = cfg.BOOT_BLOCK, backtest.use_cache
+    backtest.use_cache = False
+    rows = []
+    try:
+        for block in grid:
+            cfg.BOOT_BLOCK = block
+            backtest.boot, backtest._gate_r_cache = None, {}
+            for pair, _, _ in backtest.pairs:
+                res = backtest.run_gate_r(pair)
+                rows.append({"pair": pair, "block": block,
+                             "gate_r_net_sharpe": sharpe_ratio(res["net"].loc[start:]),
+                             "mean_delta": float(res["delta"].mean())})
+    finally:
+        cfg.BOOT_BLOCK, backtest.use_cache = saved_block, saved_cache
+        backtest.boot, backtest._gate_r_cache = None, {}
+    return pd.DataFrame(rows).pivot(index="pair", columns="block").reindex([p for p, _, _ in backtest.pairs])

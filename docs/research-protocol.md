@@ -23,12 +23,12 @@ a reported number.
 | `test_percentile_rank_midrank` | Gate-P uses mid-ranks; empty history → 0.5 |
 | `test_stationary_bootstrap_indices` | Indices in range; block continuation ≈ 1 − 1/block |
 | `test_disagreement_decomposition` | Proposition 1: E[D²] = signal + V |
+| `test_extensions.py` | EWMA and band never increase δ's total variation; flat cost vectors reproduce the default simulation exactly; κ = 1 is Gate-R; the risk-free rate for month m is the one known at its start |
 | `test_gmv_disagreement_equals_excess_variance` | Proposition 3(a): ‖w_GMV − w_R‖²_Σ = σ²_R − σ²_GMV |
 | `test_scale_invariance`, `test_ratio_gate_scale_invariant` | Scaling returns by s leaves weights and δ unchanged |
 | `test_truth_matches_gmv_theory` | MC truth: V = σ²_GMV (N−1)/(T−N−1), d̄ = w* − 1/N |
 | `test_small_run_obeys_propositions` | MC: E[D²] = S + V, oracle beats both standalone strategies, δ* flat in S3 |
 | `test_s2_holds_total_variance_fixed`, `test_s3_scales_covariance` | Scenario designs do what the paper says |
-| `test_extensions.py` | EWMA and band never increase δ's total variation; flat cost vectors reproduce the default simulation exactly; κ = 1 is Gate-R; the risk-free rate for month m is the one known at its start |
 
 ## Adding a strategy
 
