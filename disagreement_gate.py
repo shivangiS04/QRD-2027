@@ -72,6 +72,34 @@ def stationary_bootstrap_indices(T: int, mean_block: float, B: int, rng) -> np.n
     return idx
 
 
+def bayesian_block_weights(T: int, block: int, B: int, rng) -> np.ndarray:
+    """B × T observation weights of the block Bayesian bootstrap (Rubin 1981).
+
+    Each contiguous block of `block` days (random phase) shares one Exp(1) weight, and
+    each row is normalised to sum to 1. Unlike resampling with replacement, every day
+    keeps a positive weight, so a resampled covariance never loses rank. With
+    replacement only ~63% of days appear, so for N close to that number the resampled
+    covariance is near-singular and unconstrained GMV weights explode.
+    """
+    k = -(-T // block) + 1                                 # blocks covering T days at any phase
+    g = rng.exponential(1.0, (B, k))
+    phase = rng.integers(block, size=B)
+    pos = (np.arange(T)[None, :] + phase[:, None]) // block
+    w = np.take_along_axis(g, pos, axis=1)
+    return w / w.sum(axis=1, keepdims=True)
+
+
+def weighted_pseudo_sample(R, w) -> np.ndarray:
+    """T × N pseudo-returns whose sample mean is the weighted mean w'R and whose sample
+    covariance equals the weighted covariance up to O(1/T), so rules that take a
+    returns window (including Ledoit–Wolf fits) can be re-run on a weighted resample."""
+    R = np.asarray(R, float)
+    m = w @ R
+    a = np.sqrt(w * (len(w) - 1) / (1.0 - w @ w))
+    Y = a[:, None] * (R - m)
+    return Y - Y.mean(axis=0) + m
+
+
 def self_disagreement(d_boot, metric) -> float:
     """V = mean_b (d_b − d̄)' M (d_b − d̄) for bootstrap active bets d_boot (B × N)."""
     dev = np.asarray(d_boot, float)

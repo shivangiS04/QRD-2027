@@ -192,3 +192,10 @@ MC_D_WINDOWS = 120                # independent windows per (optimiser, N)
 MC_D_BOOT_B = 100                 # bootstrap resamples per window (long-only solves are slow)
 MC_D_TRUTH_REPS = 1000            # fresh windows for the true d̄, S, V
 MC_D_CHUNK = 10                   # windows per worker job
+# Table E: resampler check. Same design as Table D for each resampling method: the stationary
+# bootstrap (main) and the block Bayesian bootstrap, which keeps every day with a positive
+# weight so resampled covariances never lose rank (remedy for unconstrained GMV at high N/T).
+MC_E_METHODS = ["stationary", "bayesian"]
+# V-hat is biased down by ~20% for the long-only rule in simulation (Table D); κ = 1/(1 − 0.2)
+# rescales it. Reported as a sensitivity (simulation-calibrated, never fitted on the backtest).
+V_SCALE_KAPPA = 1.25
