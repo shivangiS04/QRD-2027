@@ -2,14 +2,15 @@
 
 Every strategy has the signature ``fn(returns, cov_matrix) -> np.ndarray`` where
 ``returns`` is the trailing window of daily returns (T x N DataFrame) and
-``cov_matrix`` is the Ledoit-Wolf shrunk covariance of that window (N x N, daily
-units). All outputs are long-only and fully invested. If an optimiser fails, the
-strategy falls back to 1/N and logs a warning.
+``cov_matrix`` is the sample covariance of that window (N x N, daily units); the
+Ledoit-Wolf estimate is used only as the metric M of the gate. All outputs are
+long-only and fully invested. If an optimiser fails, the strategy falls back to
+1/N and logs a warning.
 
-Note on min_variance vs ledoit_wolf_minvar: because the backtest already passes a
-Ledoit-Wolf covariance, ``min_variance`` uses the *sample* covariance of
-``returns`` (the textbook GMV), so that it is distinct from
-``ledoit_wolf_minvar``, which uses sklearn's LedoitWolf estimate.
+Note on min_variance vs ledoit_wolf_minvar: ``min_variance`` recomputes the
+*sample* covariance of ``returns`` (the textbook GMV), so it does not depend on
+what the caller passes, while ``ledoit_wolf_minvar`` uses sklearn's LedoitWolf
+estimate.
 """
 from __future__ import annotations
 

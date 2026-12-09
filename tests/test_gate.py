@@ -106,3 +106,19 @@ def test_tu_zhou_plugin_is_uncorrected_ratio_gate():
     assert tu_zhou_plugin(np.nan, 0.1) == 0.0
     for d2, v in [(1.0, 0.1), (1.0, 0.9), (0.5, 2.0)]:
         assert tu_zhou_plugin(d2, v) >= ratio_gate(d2, v)   # plug-in always trusts the optimiser more
+
+
+def test_bps_alpha_is_consistent():
+    """Proposition 3(c): the BPS estimator recovers the population intensity
+    (1−c)R_b / (c + (1−c)R_b), R_b = (σ²_R − σ²_GMV)/σ²_GMV, when N and T are large."""
+    from robustness import bps_alpha
+    n, T = 100, 500
+    S = _factor_cov(n, seed=8)
+    w_star, b = _gmv(S), np.full(n, 1 / n)
+    r_b = (b @ S @ b - w_star @ S @ w_star) / (w_star @ S @ w_star)
+    c = n / T
+    target = (1 - c) * r_b / (c + (1 - c) * r_b)
+    rng = np.random.default_rng(9)
+    L = np.linalg.cholesky(S)
+    est = np.mean([bps_alpha(rng.standard_normal((T, n)) @ L.T) for _ in range(20)])
+    assert est == pytest.approx(target, abs=0.02)

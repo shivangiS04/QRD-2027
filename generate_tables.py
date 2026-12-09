@@ -70,7 +70,7 @@ def table2_sharpe_tests(res, main: str = cfg.MAIN_VARIANT) -> pd.DataFrame:
 
 def table2b_bootstrap_tests(res, main: str = cfg.MAIN_VARIANT,
                             blocks: list[int] = cfg.SR_BOOT_BLOCK_GRID) -> pd.DataFrame:
-    """Same 50 comparisons as Table 2, with p-values of the Ledoit-Wolf studentized
+    """Same 60 comparisons as Table 2, with p-values of the Ledoit-Wolf studentized
     circular block bootstrap for each block size (months)."""
     rows = []
     for pair in res["gate"]:

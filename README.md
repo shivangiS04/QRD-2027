@@ -13,7 +13,7 @@ how much the optimiser disagrees with *itself* under bootstrap resampling:
 ## Quick start
 
 ```bash
-pip install -r requirements.txt          # Python 3.10+
+pip install -r requirements.txt          # Python 3.12 (pinned versions used for the paper)
 python -m pytest -q                      # unit tests, synthetic data, ~15 s
 python run_backtest.py                   # full run: downloads data, ~minutes first time, then cached
 QRD_UNIVERSE=nifty100 python run_backtest.py   # same for Nifty 100 -> results/nifty100/, figures/nifty100/
