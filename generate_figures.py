@@ -12,6 +12,7 @@ import pandas as pd  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 import config as cfg  # noqa: E402
+from disagreement_gate import tu_zhou_plugin  # noqa: E402
 from metrics import sharpe_ratio  # noqa: E402
 
 # Validated categorical palette (fixed order) and neutral inks.
@@ -157,6 +158,35 @@ def figure_delta_distribution(res: dict) -> None:
     _save(fig, "figure7_delta_hist")
 
 
+def figure_trust_by_pair(res: dict) -> None:
+    """Rule-specific trust: mean Gate-R δ per pair with its 10–90% range over months,
+    against the uncorrected Tu–Zhou plug-in (always at or above Gate-R)."""
+    rows = []
+    for pair, g in res["gate_r"].items():
+        d = g["delta"].astype(float)
+        tz = [tu_zhou_plugin(a, b) for a, b in zip(g["D2"].astype(float), g["V"].astype(float))]
+        rows.append((pair, d.mean(), d.quantile(0.1), d.quantile(0.9), float(np.mean(tz))))
+    df = pd.DataFrame(rows, columns=["pair", "mean", "q10", "q90", "tz"]).sort_values("mean")
+    y = np.arange(len(df))
+    fig, ax = plt.subplots(figsize=(6.5, 0.38 * len(df) + 1.2))
+    ax.hlines(y, df["q10"], df["q90"], color=SERIES["Gate-R"], lw=2, alpha=0.45,
+              label="Gate-R, 10–90% of months")
+    ax.plot(df["mean"], y, "o", ms=8, color=SERIES["Gate-R"], mec="white", mew=1.5,
+            label="Gate-R, mean δ")
+    ax.plot(df["tz"], y, "D", ms=7, mfc="white", mec=SERIES["Tu-Zhou"], mew=2,
+            label="Tu–Zhou plug-in, mean δ")
+    ax.axvline(cfg.STATIC_DELTA, color=INK2, lw=0.8, ls="--")
+    ax.text(cfg.STATIC_DELTA, len(df) - 0.4, " Static", color=INK2, fontsize=8, va="bottom")
+    ax.set_yticks(y, df["pair"])
+    ax.set_xlim(0, 1.02)
+    ax.set_ylim(-0.6, len(df) - 0.1)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("δ (weight on the optimised portfolio)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.09 - 0.3 / len(df)), ncol=3, fontsize=8)
+    ax.set_title(f"How much Gate-R trusts each optimiser — Nifty {cfg.UNIVERSE[5:]}", loc="left")
+    _save(fig, "figure8_trust_by_pair")
+
+
 def main(res: dict | None = None) -> None:
     if res is None:
         with open(cfg.RESULTS_PICKLE, "rb") as f:
@@ -165,6 +195,7 @@ def main(res: dict | None = None) -> None:
     figure2(res)
     figure3(res)
     figure_delta_distribution(res)
+    figure_trust_by_pair(res)
 
 
 if __name__ == "__main__":
