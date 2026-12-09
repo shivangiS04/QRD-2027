@@ -9,9 +9,9 @@ import pandas as pd
 import config as cfg
 from backtest import Backtest
 from data_loader import compute_returns
-from disagreement_gate import (percentile_rank, ratio_gate, self_disagreement,
-                               stationary_bootstrap_indices)
-from metrics import annualised_vol, net_returns, sharpe_ratio
+from disagreement_gate import (band_delta, percentile_rank, ratio_gate, self_disagreement,
+                               smooth_delta, stationary_bootstrap_indices)
+from metrics import annualised_vol, avg_monthly_turnover, max_drawdown, net_returns, sharpe_ratio
 
 log = logging.getLogger(__name__)
 
@@ -275,3 +275,83 @@ def run_block_length_sensitivity(backtest: Backtest, grid: list[int] = cfg.BOOT_
         cfg.BOOT_BLOCK, backtest.use_cache = saved_block, saved_cache
         backtest.boot, backtest._gate_r_cache = None, {}
     return pd.DataFrame(rows).pivot(index="pair", columns="block").reindex([p for p, _, _ in backtest.pairs])
+
+
+# ---------------------------------------------------------------------------
+# Extensions (run_extensions.py): turnover-aware gate, κ-scaled V, fuller costs, time-varying rf.
+# All are scored on the common period `start` used by the paper's main tables.
+# ---------------------------------------------------------------------------
+def run_turnover_aware(backtest: Backtest, start, ewma_grid=cfg.DELTA_EWMA_GRID,
+                       band_grid=cfg.DELTA_BAND_GRID) -> pd.DataFrame:
+    """Gate-R with a smoothed δ (EWMA) or a no-trade band, against plain Gate-R and the
+    hindsight Matched constant: net Sharpe, mean one-way turnover and mean δ per pair."""
+    rows = []
+    for pair, a, r in backtest.pairs:
+        base = backtest.ratio_gate_series(a.__name__, r.__name__)["delta"].astype(float)
+        rules = {"Gate-R": base, "Matched (hindsight)": pd.Series(base.mean(), index=base.index)}
+        rules.update({f"EWMA lambda={lam}": pd.Series(smooth_delta(base, lam), index=base.index)
+                      for lam in ewma_grid})
+        rules.update({f"Band {b}": pd.Series(band_delta(base, b), index=base.index) for b in band_grid})
+        for name, delta in rules.items():
+            res = backtest.run_gated(pair, delta_series=delta)
+            rows.append({"pair": pair, "rule": name,
+                         "net_sharpe": sharpe_ratio(res["net"].loc[start:]),
+                         "avg_turnover": avg_monthly_turnover(res["turnover"].loc[start:]),
+                         "mean_delta": float(delta.mean())})
+    return pd.DataFrame(rows)
+
+
+def run_v_scale(backtest: Backtest, start, grid=cfg.V_SCALE_GRID) -> pd.DataFrame:
+    """Gate-R with V multiplied by κ (κ > 1 offsets the downward bias of the bootstrap V)."""
+    rows = []
+    for pair, a, r in backtest.pairs:
+        g = backtest.ratio_gate_series(a.__name__, r.__name__).astype(float)
+        for kappa in grid:
+            delta = pd.Series([ratio_gate(d2, kappa * v) for d2, v in zip(g["D2"], g["V"])], index=g.index)
+            res = backtest.run_gated(pair, delta_series=delta)
+            net = res["net"].loc[start:]
+            rows.append({"pair": pair, "kappa": kappa, "mean_delta": float(delta.mean()),
+                         "net_sharpe": sharpe_ratio(net), "ann_vol": annualised_vol(net),
+                         "max_dd": max_drawdown(res["gross"].loc[start:])})
+    return pd.DataFrame(rows)
+
+
+def run_full_costs(backtest: Backtest, res: dict, start, impact_grid=cfg.IMPACT_NEXT50_GRID) -> pd.DataFrame:
+    """Net Sharpe of every (pair, variant) under the fuller cost schedule (separate buy and sell
+    costs incl. exchange, SEBI and GST charges), plus an extra per-side cost on Nifty Next 50
+    names as a market-impact proxy (only when the universe contains them)."""
+    next50 = np.array([t in set(cfg.NIFTY_NEXT50_TICKERS) for t in backtest.tickers], float)
+    grid = impact_grid if next50.any() else [0.0]
+    rows = []
+    for (pair, variant), W in res["weights"].items():
+        row = {"Pair": pair, "Variant": variant,
+               "Net Sharpe (baseline)": sharpe_ratio(res["net"][(pair, variant)].loc[start:])}
+        for impact in grid:
+            extra = impact * next50
+            sim = backtest.simulate(W, costs=(cfg.COST_BUY_FULL + extra, cfg.COST_SELL_FULL + extra))
+            row[f"Net Sharpe (full costs, Next50 impact {impact:.2%})"] = sharpe_ratio(sim["net"].loc[start:])
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def rf_timevarying(res: dict, rf_monthly: pd.Series, start) -> pd.DataFrame:
+    """Average net Sharpe by variant with a time-varying risk-free rate (monthly simple rate per
+    calendar month, known at the start of the month), next to the constant-rate baseline,
+    with ranks. Months without a rate are dropped."""
+    pairs = sorted({p for p, _ in res["net"]})
+    variants = list(dict.fromkeys(v for _, v in res["net"]))
+    const, tv, months = {}, {}, {}
+    for v in variants:
+        sr_c, sr_t = [], []
+        for p in pairs:
+            net = res["net"][(p, v)].loc[start:]
+            rf = pd.Series(rf_monthly.reindex(net.index.to_period("M")).values, index=net.index)
+            ok = rf.notna()
+            sr_c.append(sharpe_ratio(net[ok]))
+            sr_t.append(sharpe_ratio(net[ok] - rf[ok], rf_monthly=0.0))
+            months[v] = int(ok.sum())
+        const[v], tv[v] = np.mean(sr_c), np.mean(sr_t)
+    out = pd.DataFrame({"SR (constant rf)": const, "SR (time-varying rf)": tv, "months": months})
+    out["Rank (constant)"] = out["SR (constant rf)"].rank(ascending=False).astype(int)
+    out["Rank (time-varying)"] = out["SR (time-varying rf)"].rank(ascending=False).astype(int)
+    return out

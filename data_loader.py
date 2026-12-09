@@ -178,3 +178,21 @@ def load_india_vix(force_download: bool = False) -> pd.Series | None:
         df.to_parquet(cfg.INDIA_VIX_CACHE)
         s = df.iloc[:, 0]
     return s.loc[cfg.START_DATE: cfg.END_DATE].dropna()
+
+
+def load_rf_series(path=cfg.RF_SERIES_FILE) -> pd.Series | None:
+    """Monthly risk-free rate for each return month, as a monthly simple rate.
+
+    Reads a local CSV (date, rate in annual %), e.g. the RBI 91-day T-bill yield. The rate
+    for month m is the last observation dated on or before the end of month m−1, i.e. the
+    rate known when the month's position is taken. Index: monthly periods. None if absent.
+    """
+    if not path.exists():
+        return None
+    df = pd.read_csv(path, parse_dates=["date"]).dropna(subset=["rate"]).sort_values("date")
+    annual = df.set_index("date")["rate"].astype(float) / 100.0
+    by_month = annual.groupby(annual.index.to_period("M")).last()
+    # one month past the last print, so the last known rate also covers the month after it
+    by_month = by_month.reindex(pd.period_range(by_month.index[0], by_month.index[-1] + 1, freq="M")).ffill()
+    known = by_month.shift(1).dropna()   # rate known at the start of each month
+    return (1 + known) ** (1 / 12) - 1

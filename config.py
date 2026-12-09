@@ -192,3 +192,25 @@ MC_D_WINDOWS = 120                # independent windows per (optimiser, N)
 MC_D_BOOT_B = 100                 # bootstrap resamples per window (long-only solves are slow)
 MC_D_TRUTH_REPS = 1000            # fresh windows for the true d̄, S, V
 MC_D_CHUNK = 10                   # windows per worker job
+
+# ---------------------------------------------------------------------------
+# Robustness extensions (run_extensions.py). The main specification above is unchanged;
+# every grid here was fixed before any extension result was computed.
+# ---------------------------------------------------------------------------
+DELTA_EWMA_GRID = [0.5, 0.75]      # turnover-aware Gate-R: weight on last month's smoothed δ
+DELTA_BAND_GRID = [0.05, 0.10]     # no-trade band: δ changes only when the target moves more than this
+V_SCALE_GRID = [1.0, 1.25]         # Gate-R with V scaled by κ; 1.25 offsets the ~20% simulated bias of V-hat
+
+# Fuller Indian equity-delivery costs per side (fractions of traded value), schedule from Oct 2024,
+# applied to the whole sample. Brokerage, exchange and SEBI charges attract GST.
+EXCHANGE_TXN = 0.0000297           # NSE transaction charge, equity cash segment
+SEBI_FEE = 0.000001                # ₹10 per crore
+GST_RATE = 0.18
+_FEES = BROKERAGE + EXCHANGE_TXN + SEBI_FEE
+COST_BUY_FULL = STT + STAMP_DUTY_BUY + _FEES * (1 + GST_RATE)    # ≈ 0.154%
+COST_SELL_FULL = STT + _FEES * (1 + GST_RATE)                    # ≈ 0.139%
+IMPACT_NEXT50_GRID = [0.0, 0.001, 0.0025]   # extra cost per side on Nifty Next 50 names (impact proxy)
+
+# Optional time-varying risk-free rate: CSV with columns date, rate (annual, in %), e.g. the RBI
+# 91-day T-bill cut-off yield. Downloaded by hand; the pipeline never fetches it.
+RF_SERIES_FILE = ROOT / "data" / "rf_india_91d.csv"
