@@ -31,6 +31,8 @@ a reported number.
 | `test_resampler.py` | Bayesian weights are positive, blocked and have bootstrap variance; pseudo-samples match weighted moments; at high N/T the stationary bootstrap's V̂ explodes and the Bayesian one does not |
 | `test_small_run_obeys_propositions` | MC: E[D²] = S + V, oracle beats both standalone strategies, δ* flat in S3 |
 | `test_s2_holds_total_variance_fixed`, `test_s3_scales_covariance` | Scenario designs do what the paper says |
+| `test_variance.py` | Variance test is exact on identical series, has power, and has size ≈ 5% under the null |
+| `test_trust_validation.py` | Trust validation recovers a planted δ → next-month risk link, finds none when absent, and pairs δ_t only with later returns |
 
 ## Adding a strategy
 

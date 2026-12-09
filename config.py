@@ -210,6 +210,9 @@ SR_BOOT_BLOCK = 5                # circular block size, months (main specificati
 SR_BOOT_BLOCK_GRID = [3, 5, 8]   # block sizes reported as a sensitivity check
 SR_BOOT_SEED = 2027
 
+# Trust validation: does δ_t forecast the optimiser's realised risk advantage next month?
+TRUST_NW_LAGS = 6                # Newey-West lags (months) for the per-pair slope t-statistic
+
 # ---------------------------------------------------------------------------
 # Monte Carlo (paper Section 4, Appendix C): unconstrained GMV vs 1/N
 # ---------------------------------------------------------------------------
