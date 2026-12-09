@@ -96,6 +96,33 @@ def tu_zhou_plugin(d2: float, v: float) -> float:
     return float(d2 / (d2 + v))
 
 
+# ------------------------------------------------------- turnover-aware gates
+def smooth_delta(delta, lam: float) -> np.ndarray:
+    """EWMA of a δ series: δ̃_t = λ·δ̃_{t−1} + (1 − λ)·δ_t, started at the first finite δ.
+    Uses only δ dated ≤ t. NaN inputs (e.g. Gate-P before it is defined) stay NaN."""
+    d = np.asarray(delta, float)
+    out = np.full_like(d, np.nan)
+    prev = np.nan
+    for i, x in enumerate(d):
+        if np.isfinite(x):
+            prev = x if not np.isfinite(prev) else lam * prev + (1 - lam) * x
+            out[i] = prev
+    return out
+
+
+def band_delta(delta, band: float) -> np.ndarray:
+    """No-trade band: hold the previous δ unless the new target moves by more than `band`."""
+    d = np.asarray(delta, float)
+    out = np.full_like(d, np.nan)
+    held = np.nan
+    for i, x in enumerate(d):
+        if np.isfinite(x):
+            if not np.isfinite(held) or abs(x - held) > band:
+                held = x
+            out[i] = held
+    return out
+
+
 # ------------------------------------------------------------------------ blend
 def blend_weights(w_a, w_r, delta_t) -> np.ndarray:
     """δ on the aggressive portfolio, (1 − δ) on the robust one."""

@@ -250,8 +250,13 @@ class Backtest:
         self.month_index = pd.DatetimeIndex([h[1] for h in self.holding])
 
     # ------------------------------------------------------------ simulate
-    def simulate(self, weights: pd.DataFrame) -> dict:
-        """Buy-and-hold within month, rebalance at month-end; costs on turnover."""
+    def simulate(self, weights: pd.DataFrame,
+                 costs: tuple[np.ndarray, np.ndarray] | None = None) -> dict:
+        """Buy-and-hold within month, rebalance at month-end; costs on turnover.
+
+        `costs` = (buy, sell): per-asset cost per side as fractions of traded value, in
+        `self.tickers` order. Default: TC_ROUNDTRIP / 2 on every unit of one-way turnover.
+        """
         W = weights.reindex(index=self.sim_dates, columns=self.tickers)
         live = W.notna().all(axis=1).values   # rules needing history (Gate-P) start later
         W = W.fillna(0.0).values
@@ -263,7 +268,11 @@ class Backtest:
             w = W[k]
             # Initial portfolio set-up is excluded from turnover.
             to = 0.0 if prev_drift is None else float(np.abs(w - prev_drift).sum())
-            tc = to * cfg.TC_ROUNDTRIP / 2.0
+            if costs is None or prev_drift is None:
+                tc = to * cfg.TC_ROUNDTRIP / 2.0
+            else:
+                dw = w - prev_drift
+                tc = float(np.clip(dw, 0, None) @ costs[0] + np.clip(-dw, 0, None) @ costs[1])
             cum = np.cumprod(1.0 + R, axis=0)
             V = cum @ w
             d = V / np.concatenate([[1.0], V[:-1]]) - 1.0
