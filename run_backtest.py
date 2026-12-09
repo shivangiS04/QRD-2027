@@ -49,6 +49,8 @@ def save_csvs(res: dict) -> None:
     pd.concat({p: g for p, g in res["gate"].items()}, axis=1).to_csv(out / "gate_series.csv", float_format="%.8f")
     pd.concat({p: g for p, g in res["gate_r"].items()}, axis=1).to_csv(out / "gate_r_series.csv", float_format="%.10f")
     res["n_assets"].to_csv(out / "n_assets.csv", header=["n_assets"])
+    if res.get("boot_fallbacks") is not None:   # None when loaded from a cache written before counting
+        res["boot_fallbacks"].to_csv(out / "bootstrap_fallbacks.csv")
 
 
 def main() -> None:
@@ -97,6 +99,12 @@ def print_summary(res: dict, tables: dict, bt: Backtest) -> None:
     print(f"Gate-R: B={cfg.BOOT_B}, block={cfg.BOOT_BLOCK}d | Gate-P: δ_max={cfg.DELTA_MAX}, H={cfg.LOOKBACK_H}m | "
           f"TC round-trip={cfg.TC_ROUNDTRIP:.3%}, rf={cfg.RF_ANNUAL:.1%}")
     print(f"Optimiser fallbacks to EW: {res['fallbacks'] or 'none'}")
+    bf = res.get("boot_fallbacks")
+    if bf is not None:
+        print(f"Bootstrap fallbacks to EW (share of {cfg.BOOT_B} resamples, mean over dates): "
+              f"{(bf.mean() / cfg.BOOT_B).round(4).to_dict()}")
+    else:
+        print("Bootstrap fallbacks: not recorded (bootstrap cache predates counting; delete it to recount)")
     print("=" * 100)
 
     main = cfg.MAIN_VARIANT

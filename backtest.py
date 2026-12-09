@@ -28,10 +28,12 @@ def _valid_weights(w) -> bool:
     return bool(np.all(np.isfinite(w)) and np.all(w >= -1e-10) and abs(w.sum() - 1) < 1e-6)
 
 
-def _bootstrap_weights(args: tuple) -> tuple[pd.Timestamp, dict[str, np.ndarray]]:
+def _bootstrap_weights(args: tuple) -> tuple[pd.Timestamp, dict[str, np.ndarray], dict[str, int]]:
     """Worker: re-run each strategy on B stationary-bootstrap resamples of one window.
 
-    Returns (date, {strategy: B x N weights}). Module-level so it can be pickled.
+    Returns (date, {strategy: B x N weights}, {strategy: resamples that fell back to 1/N}).
+    Fallbacks matter for V: a rule that switches to 1/N in some resamples looks noisier.
+    Module-level so it can be pickled.
     """
     t, window, names, B, block, seed = args
     import strategies as strat
@@ -40,6 +42,8 @@ def _bootstrap_weights(args: tuple) -> tuple[pd.Timestamp, dict[str, np.ndarray]
     idx = stationary_bootstrap_indices(len(window), block, B, rng)
     n = window.shape[1]
     out = {name: np.empty((B, n)) for name in names}
+    strat.FALLBACK_COUNTS.clear()   # per worker process; counts the optimisers' own fallbacks
+    failed = dict.fromkeys(names, 0)
     for b in range(B):
         wb = window.iloc[idx[b]]
         cov = np.cov(wb.values, rowvar=False)   # optimisers use the sample covariance (§5.4)
@@ -50,8 +54,10 @@ def _bootstrap_weights(args: tuple) -> tuple[pd.Timestamp, dict[str, np.ndarray]
                     raise ValueError("invalid weights")
             except Exception:  # noqa: BLE001
                 w = np.full(n, 1.0 / n)
+                failed[name] += 1
             out[name][b] = w
-    return t, out
+    fallbacks = {name: failed[name] + strat.FALLBACK_COUNTS.get(name, 0) for name in names}
+    return t, out, fallbacks
 
 
 class Backtest:
@@ -92,6 +98,7 @@ class Backtest:
         self._dist_cache: dict = {}
         self._gate_r_cache: dict = {}
         self.boot: dict | None = None   # filled lazily by _prepare_bootstrap()
+        self.boot_fallbacks: pd.DataFrame | None = None   # dates x strategies, resamples that fell back
 
     # ------------------------------------------------------------------ weights
     def _cache_key(self) -> str:
@@ -184,6 +191,7 @@ class Backtest:
                     blob = pickle.load(f)
                 if blob.get("key") == key:
                     self.boot = blob["boot"]
+                    self.boot_fallbacks = blob.get("fallbacks")   # None for caches written before counting
                     log.info("Loaded cached bootstrap weights (%d dates).", len(self.boot))
                     return
             except Exception as exc:  # noqa: BLE001
@@ -196,10 +204,14 @@ class Backtest:
             jobs.append((t, window, names, cfg.BOOT_B, cfg.BOOT_BLOCK, cfg.BOOT_SEED))
         log.info("Bootstrapping %d strategies x %d dates x B=%d ...", len(names), len(jobs), cfg.BOOT_B)
         with ProcessPoolExecutor(max_workers=cfg.N_JOBS) as pool:
-            self.boot = dict(pool.map(_bootstrap_weights, jobs))
+            results = list(pool.map(_bootstrap_weights, jobs))
+        self.boot = {t: w for t, w, _ in results}
+        self.boot_fallbacks = pd.DataFrame({t: fb for t, _, fb in results}).T
+        log.info("Bootstrap fallbacks to 1/N (resamples, all dates): %s",
+                 self.boot_fallbacks.sum().to_dict())
         if self.use_cache:
             with open(cfg.BOOT_CACHE, "wb") as f:
-                pickle.dump({"key": key, "boot": self.boot}, f)
+                pickle.dump({"key": key, "boot": self.boot, "fallbacks": self.boot_fallbacks}, f)
 
     def _boot(self, name: str, t, n: int) -> np.ndarray:
         """B x N bootstrap weights; constant 1/N for equal weight."""
@@ -360,6 +372,7 @@ class Backtest:
                 for k in ("net", "gross", "turnover", "daily_net", "weights"):
                     out[k][(pair_name, v)] = sim[k]
         out["fallbacks"] = self.fallbacks
+        out["boot_fallbacks"] = self.boot_fallbacks
         out["n_assets"] = pd.Series({t: len(self.covs[t][0]) for t in self.sim_dates})
         return out
 

@@ -108,3 +108,24 @@ def test_block_length_sensitivity(monkeypatch, tmp_path):
     assert np.isfinite(out["gate_r_net_sharpe"].values).all()
     assert cfg.BOOT_BLOCK == block_before and bt.use_cache is False
     assert not cfg.BOOT_CACHE.exists()
+
+
+def test_bootstrap_fallbacks_are_counted():
+    """Resamples where an optimiser falls back to 1/N are counted, since they inflate V.
+    With every stock losing money, max_sharpe has no positive excess mean in any resample."""
+    from backtest import _bootstrap_weights
+    rng = np.random.default_rng(3)
+    dates = pd.bdate_range("2020-01-01", periods=252)
+    window = pd.DataFrame(rng.normal(-0.01, 0.005, (252, 6)), index=dates)
+    B = 10
+    _, weights, fallbacks = _bootstrap_weights((dates[-1], window, ["max_sharpe", "min_variance"], B, 20, 1))
+    assert fallbacks == {"max_sharpe": B, "min_variance": 0}
+    np.testing.assert_allclose(weights["max_sharpe"], 1 / 6)
+
+
+def test_run_full_reports_bootstrap_fallbacks(monkeypatch, tmp_path):
+    prices = _small_setup(monkeypatch, tmp_path)
+    bt = Backtest(prices, [("MinVar vs EW", min_variance, equal_weight)], use_cache=False, lookback=3)
+    bf = bt.run_full()["boot_fallbacks"]
+    assert list(bf.columns) == ["min_variance"] and list(bf.index) == bt.sim_dates
+    assert bf.values.min() >= 0 and bf.values.max() <= cfg.BOOT_B
