@@ -27,8 +27,8 @@ from sklearn.covariance import LedoitWolf
 from threadpoolctl import threadpool_limits
 
 import config as cfg
-from disagreement_gate import (compute_gate, ratio_gate, self_disagreement,
-                               stationary_bootstrap_indices, tu_zhou_plugin)
+from disagreement_gate import (bayesian_block_weights, compute_gate, ratio_gate, self_disagreement,
+                               stationary_bootstrap_indices, tu_zhou_plugin, weighted_pseudo_sample)
 
 log = logging.getLogger(__name__)
 
@@ -137,12 +137,22 @@ def truth(rng, params: tuple, mu_f, sig_f, T, reps, optimiser=gmv_unconstrained)
     return {"sigma": sigma, "d_bar": d_bar, "S": S, "V": V, "delta_star": S / (S + V)}
 
 
-def gate_r(R: np.ndarray, boot_b: int, rng, optimiser=gmv_unconstrained) -> tuple:
+def resamples(R: np.ndarray, boot_b: int, rng, method: str = "stationary") -> list[np.ndarray]:
+    """`boot_b` resampled windows: stationary bootstrap rows, or block-Bayesian pseudo-samples."""
+    if method == "stationary":
+        return [R[i] for i in stationary_bootstrap_indices(len(R), cfg.BOOT_BLOCK, boot_b, rng)]
+    if method == "bayesian":
+        return [weighted_pseudo_sample(R, w)
+                for w in bayesian_block_weights(len(R), cfg.BOOT_BLOCK, boot_b, rng)]
+    raise ValueError(f"unknown resampling method {method!r}")
+
+
+def gate_r(R: np.ndarray, boot_b: int, rng, optimiser=gmv_unconstrained,
+           method: str = "stationary") -> tuple:
     """Feasible Gate-R on one window: (d̂, D̂², V̂, δ̂) with the Ledoit–Wolf metric."""
     d = active_bet(R, optimiser)
     M = LedoitWolf().fit(R).covariance_
-    idx = stationary_bootstrap_indices(len(R), cfg.BOOT_BLOCK, boot_b, rng)
-    v = self_disagreement(np.array([active_bet(R[i], optimiser) for i in idx]), M)
+    v = self_disagreement(np.array([active_bet(X, optimiser) for X in resamples(R, boot_b, rng, method)]), M)
     d2 = float(d @ M @ d)
     return d, d2, v, ratio_gate(d2, v)
 
@@ -239,7 +249,7 @@ def table_c(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ Table D
-D_RULES = ["Gate-R", "Tu-Zhou", "Static", "Aggressive", "Robust", "Oracle"]
+D_RULES = ["Gate-R", "Gate-R (κV)", "Tu-Zhou", "Static", "Aggressive", "Robust", "Oracle"]
 
 
 def _d_truth(args):
@@ -256,14 +266,16 @@ def _d_truth(args):
 def _d_windows(args):
     calib, kind, n, chunk, params, tr, s = args
     with threadpool_limits(limits=1):
+        method = s.get("method", "stationary")
         rng = np.random.default_rng([s["seed"], 98, n, list(OPTIMISERS).index(kind), chunk])
         rows = []
         for _ in range(s["chunk"]):
             R = simulate(rng, *params[:2], calib["mu_f"], calib["sig_f"], 1.0, s["T"])
-            d, d2, v, delta_r = gate_r(R, s["boot_b"], rng, OPTIMISERS[kind])
-            deltas = {"Gate-R": delta_r, "Tu-Zhou": tu_zhou_plugin(d2, v), "Static": cfg.STATIC_DELTA,
+            d, d2, v, delta_r = gate_r(R, s["boot_b"], rng, OPTIMISERS[kind], method)
+            deltas = {"Gate-R": delta_r, "Gate-R (κV)": ratio_gate(d2, cfg.V_SCALE_KAPPA * v),
+                      "Tu-Zhou": tu_zhou_plugin(d2, v), "Static": cfg.STATIC_DELTA,
                       "Aggressive": 1.0, "Robust": 0.0, "Oracle": tr["delta_star"]}
-            row = {"optimiser": kind, "N": n, "S": tr["S"], "V": tr["V"], "V_hat": v}
+            row = {"optimiser": kind, "method": method, "N": n, "S": tr["S"], "V": tr["V"], "V_hat": v}
             for rule, dl in deltas.items():
                 err = dl * d - tr["d_bar"]
                 row[f"delta_{rule}"], row[f"loss_{rule}"] = dl, float(err @ tr["sigma"] @ err)
@@ -271,17 +283,24 @@ def _d_windows(args):
         return rows
 
 
-def run_constraint_check(calib: dict, n_jobs: int | None = cfg.N_JOBS) -> pd.DataFrame:
-    """Table D: V̂ accuracy and loss relative to the oracle, unconstrained vs long-only."""
+def run_constraint_check(calib: dict, n_jobs: int | None = cfg.N_JOBS,
+                         methods: tuple[str, ...] = ("stationary",)) -> pd.DataFrame:
+    """Table D: V̂ accuracy and loss relative to the oracle, unconstrained vs long-only.
+
+    With several `methods` (Table E) every method is scored on the same simulated
+    universes and truths; each method draws its own windows from the same seeds.
+    """
     s = dict(T=cfg.MC_T, seed=cfg.MC_SEED, truth_reps=cfg.MC_D_TRUTH_REPS,
              boot_b=cfg.MC_D_BOOT_B, chunk=cfg.MC_D_CHUNK)
     cells = [(calib, k, n, s) for k in OPTIMISERS for n in cfg.MC_N_GRID]
     with ProcessPoolExecutor(max_workers=n_jobs) as ex:
         truths = dict(ex.map(_d_truth, cells))
-        jobs = [(calib, k, n, c, *truths[(k, n)], s) for k in OPTIMISERS for n in cfg.MC_N_GRID
+        jobs = [(calib, k, n, c, *truths[(k, n)], {**s, "method": m}) for m in methods
+                for k in OPTIMISERS for n in cfg.MC_N_GRID
                 for c in range(cfg.MC_D_WINDOWS // cfg.MC_D_CHUNK)]
         df = pd.DataFrame([r for rows in ex.map(_d_windows, jobs) for r in rows])
-    g = df.groupby(["optimiser", "N"], sort=False)
+    keys = ["method", "optimiser", "N"] if len(methods) > 1 else ["optimiser", "N"]
+    g = df.groupby(keys, sort=False)
     out = pd.DataFrame({"windows": g.size(), "true V": g.V.first(),
                         "V_hat rel. bias": g.V_hat.mean() / g.V.first() - 1,
                         "V_hat median rel. bias": g.V_hat.median() / g.V.first() - 1,
@@ -323,6 +342,12 @@ if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")   # Σ, δ on Windows consoles
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if "--resampler-check" in sys.argv:    # Table E: Table D design for each resampling method
+        t0 = time.time()
+        tE = run_constraint_check(load_calibration(), methods=tuple(cfg.MC_E_METHODS))
+        tE.to_csv(cfg.RESULTS_DIR / "tableE_mc_resampler.csv", index=False, float_format="%.6g")
+        print(tE.round(4).to_string(index=False), f"\n{time.time() - t0:.0f}s")
+        sys.exit(0)
     if "--constraint-check" in sys.argv:   # Table D only (~1-2 h); Tables A-C take ~12 h
         t0 = time.time()
         tD = run_constraint_check(load_calibration())
