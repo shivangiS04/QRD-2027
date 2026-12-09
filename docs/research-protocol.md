@@ -20,6 +20,7 @@ a reported number.
 | Test | What it pins |
 |---|---|
 | `test_ratio_gate_bounds` | Gate-R δ ∈ [0, 1]; D² = 0 or NaN → δ = 0 |
+| `test_membership.py` | Spells are start-inclusive, end-exclusive; validation flags bad, overlapping and wrong-size months; a stock is never held before it joins the index; the membership mask is in the cache key |
 | `test_percentile_rank_midrank` | Gate-P uses mid-ranks; empty history → 0.5 |
 | `test_stationary_bootstrap_indices` | Indices in range; block continuation ≈ 1 − 1/block |
 | `test_disagreement_decomposition` | Proposition 1: E[D²] = signal + V |

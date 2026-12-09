@@ -14,7 +14,8 @@ import generate_figures
 import generate_tables
 import robustness
 from backtest import Backtest
-from data_loader import load_india_vix, load_index, load_prices
+from data_loader import (load_india_vix, load_index, load_membership, load_prices, membership_mask,
+                         validate_membership)
 from strategies import AGGRESSIVE, ROBUST
 
 
@@ -64,8 +65,18 @@ def main() -> None:
     log.info("Universe %s | prices: %d days x %d tickers (%s to %s)", cfg.UNIVERSE, *prices.shape,
              prices.index.min().date(), prices.index.max().date())
 
+    members = None
+    if cfg.PIT:
+        spells = load_membership()
+        check = validate_membership(spells, prices.index, cfg.MEMBERSHIP_SIZE, prices)
+        log.info("Point-in-time membership: %d spells, %d bad, %d overlapping, %d month-ends with "
+                 "!= %d members, price coverage %.1f%% of member-days", len(spells),
+                 len(check["bad_spells"]), len(check["overlaps"]), len(check["wrong_size"]),
+                 cfg.MEMBERSHIP_SIZE, 100 * check["coverage"])
+        members = membership_mask(spells, prices.index, prices.columns)
+
     pairs = build_pairs()
-    bt = Backtest(prices, pairs)
+    bt = Backtest(prices, pairs, members=members)
     res = bt.run_full()
     log.info("Main backtest done (%.1fs)", time.time() - t0)
 

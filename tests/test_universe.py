@@ -21,6 +21,7 @@ def _bare_backtest(prices):
     bt.prices = prices
     bt.returns = prices.pct_change(fill_method=None).iloc[1:]
     bt.tickers = list(prices.columns)
+    bt.members = None                        # no point-in-time filter
     return bt
 
 

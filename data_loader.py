@@ -162,6 +162,68 @@ def compute_returns(prices: pd.DataFrame) -> pd.DataFrame:
     return rets.replace([np.inf, -np.inf], np.nan)
 
 
+# ---------------------------------------------------------------------------
+# Point-in-time index membership (QRD_PIT=1)
+# ---------------------------------------------------------------------------
+def load_membership(files=None, directory=None) -> pd.DataFrame:
+    """Membership spells (ticker, start, end, index) for the configured universe.
+
+    start is inclusive and end exclusive (NSE effective dates); a blank end means the stock
+    is still a member. Raises if no spells are found, so a PIT run cannot silently fall back
+    to today's members.
+    """
+    directory = cfg.MEMBERSHIP_DIR if directory is None else directory
+    frames = []
+    for f in (cfg.MEMBERSHIP_FILES if files is None else files):
+        path = directory / f
+        if path.exists():
+            df = pd.read_csv(path, parse_dates=["start", "end"], dtype={"ticker": str})
+            frames.append(df.assign(index=path.stem))
+    spells = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if spells.empty:
+        raise RuntimeError(f"No membership spells in {directory}; see membership/README.md.")
+    return spells[["ticker", "start", "end", "index"]]
+
+
+def membership_mask(spells: pd.DataFrame, dates, tickers) -> pd.DataFrame:
+    """Boolean dates x tickers: True where some spell has start <= date < end."""
+    dates = pd.DatetimeIndex(dates)
+    mask = pd.DataFrame(False, index=dates, columns=list(tickers))
+    for row in spells.itertuples(index=False):
+        if row.ticker in mask.columns:
+            end = row.end if pd.notna(row.end) else dates.max() + pd.Timedelta(days=1)
+            mask.loc[(dates >= row.start) & (dates < end), row.ticker] = True
+    return mask
+
+
+def validate_membership(spells: pd.DataFrame, dates, expected: int, prices: pd.DataFrame | None = None) -> dict:
+    """Checks a membership file before it is used. Returns a dict of problems and coverage.
+
+    - bad_spells: end not after start
+    - overlaps: two spells of the same ticker in the same index that overlap
+    - wrong_size: month-ends (from the first spell on) where the member count != expected
+    - coverage: share of member-days with a price, if `prices` is given (delisted names
+      missing from Yahoo lower it; report it with the results)
+    """
+    bad = spells[spells["end"].notna() & (spells["end"] <= spells["start"])]
+    overlaps = []
+    for (idx, tic), g in spells.sort_values("start").groupby(["index", "ticker"]):
+        prev_end = g["end"].iloc[:-1].tolist()          # an open spell (NaT) overlaps any later one
+        if any(pd.isna(e) or s < e for s, e in zip(g["start"].iloc[1:], prev_end)):
+            overlaps.append(f"{idx}:{tic}")
+    dates = pd.DatetimeIndex(dates)
+    month_ends = pd.Series(dates, index=dates).groupby(dates.to_period("M")).max()
+    month_ends = month_ends[month_ends >= spells["start"].min()]
+    tickers = sorted(spells["ticker"].unique())
+    counts = membership_mask(spells, month_ends.values, tickers).sum(axis=1)
+    out = {"bad_spells": bad, "overlaps": overlaps, "wrong_size": counts[counts != expected]}
+    if prices is not None:
+        mask = membership_mask(spells, prices.index, tickers)
+        have = prices.reindex(columns=tickers).notna()
+        out["coverage"] = float((mask & have).values.sum() / max(mask.values.sum(), 1))
+    return out
+
+
 def load_india_vix(force_download: bool = False) -> pd.Series | None:
     """India VIX daily close (^INDIAVIX; Yahoo history starts Mar-2008). None if unavailable."""
     if cfg.INDIA_VIX_CACHE.exists() and not force_download:
