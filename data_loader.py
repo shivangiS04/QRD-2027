@@ -162,24 +162,6 @@ def compute_returns(prices: pd.DataFrame) -> pd.DataFrame:
     return rets.replace([np.inf, -np.inf], np.nan)
 
 
-def load_india_vix(force_download: bool = False) -> pd.Series | None:
-    """India VIX daily close (^INDIAVIX; Yahoo history starts Mar-2008). None if unavailable."""
-    if cfg.INDIA_VIX_CACHE.exists() and not force_download:
-        s = pd.read_parquet(cfg.INDIA_VIX_CACHE).iloc[:, 0]
-    else:
-        try:
-            df = _yf_download([cfg.INDIA_VIX_TICKER], cfg.START_DATE, cfg.END_DATE)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("India VIX download failed: %s", exc)
-            return None
-        if df.empty:
-            return None
-        df.columns = ["INDIAVIX"]
-        df.to_parquet(cfg.INDIA_VIX_CACHE)
-        s = df.iloc[:, 0]
-    return s.loc[cfg.START_DATE: cfg.END_DATE].dropna()
-
-
 # ---------------------------------------------------------------------------
 # Point-in-time index membership (QRD_PIT=1)
 # ---------------------------------------------------------------------------
@@ -240,3 +222,21 @@ def validate_membership(spells: pd.DataFrame, dates, expected: int, prices: pd.D
         have = prices.reindex(columns=tickers).notna()
         out["coverage"] = float((mask & have).values.sum() / max(mask.values.sum(), 1))
     return out
+
+
+def load_india_vix(force_download: bool = False) -> pd.Series | None:
+    """India VIX daily close (^INDIAVIX; Yahoo history starts Mar-2008). None if unavailable."""
+    if cfg.INDIA_VIX_CACHE.exists() and not force_download:
+        s = pd.read_parquet(cfg.INDIA_VIX_CACHE).iloc[:, 0]
+    else:
+        try:
+            df = _yf_download([cfg.INDIA_VIX_TICKER], cfg.START_DATE, cfg.END_DATE)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("India VIX download failed: %s", exc)
+            return None
+        if df.empty:
+            return None
+        df.columns = ["INDIAVIX"]
+        df.to_parquet(cfg.INDIA_VIX_CACHE)
+        s = df.iloc[:, 0]
+    return s.loc[cfg.START_DATE: cfg.END_DATE].dropna()
