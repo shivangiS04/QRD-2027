@@ -68,7 +68,7 @@ Manipal University Jaipur, Jaipur, India\\[4pt]
 
 % ---- Abstract ----
 \begin{minipage}{0.95\textwidth}
-\textbf{\textit{Abstract}---}Combining an optimised portfolio with a naive benchmark reduces estimation-error risk, but the optimal combining weight of Tu and Zhou (2011) requires a closed-form expression for the optimiser's estimation risk, which exists only for mean-variance rules under strong distributional assumptions. We propose a model-free estimate of that weight for any pair of portfolio rules. At each rebalancing date we measure the ex-ante tracking error $D^2$ between the optimised and naive weights, estimate by the stationary bootstrap how much of it is estimation noise ($V$), and set the weight on the optimiser to $\delta = \max(0, 1 - V/D^2)$ (Gate-R). We show that this is the bias-corrected plug-in of the Tu--Zhou weight, that in the unconstrained minimum-variance case it targets the analytical shrinkage intensity of Bodnar, Parolya and Schmid (2018), and that for rules that depend on the covariance only up to scale it is invariant to the volatility level. In simulation Gate-R stays within 2.4\% of the oracle loss for the long-only optimiser at every dimension tested. On the Nifty~50 and Nifty~100 constituents over 2005--2026, with five optimisers and two naive benchmarks, Gate-R assigns sensible, rule-specific trust (mean weight 0.34--0.47 on maximum Sharpe, 0.68--0.95 on the other optimisers) and lowers maximum drawdown relative to the optimiser alone by 2.4 and 1.7 percentage points ($p = 0.003$ and $0.001$), about as much as a constant weight at its average level, so the gain comes from the level of the weight rather than its variation over time. Its average net Sharpe ratio, however, is statistically indistinguishable from a fixed 50/50 blend, from a percentile-based gate and from a hindsight-matched constant weight ($p > 0.26$ for every average gap), and no pair-level difference on Nifty~50 survives a multiple-testing correction. Realised volatility and India VIX explain under 5\% of Gate-R's weight on average, against 15--20\% for the percentile gate. All results are net of Indian transaction taxes and costs.
+\textbf{\textit{Abstract}---}Combining an optimised portfolio with a naive benchmark reduces estimation-error risk, but the optimal combining weight of Tu and Zhou (2011) requires a closed-form expression for the optimiser's estimation risk, which exists only for mean-variance rules under strong distributional assumptions. We propose a model-free estimate of that weight for any pair of portfolio rules. At each rebalancing date we measure the ex-ante tracking error $D^2$ between the optimised and naive weights, estimate by the stationary bootstrap how much of it is estimation noise ($V$), and set the weight on the optimiser to $\delta = \max(0, 1 - V/D^2)$ (Gate-R). We show that this is the bias-corrected plug-in of the Tu--Zhou weight, that for the unconstrained minimum-variance portfolio it targets the analytical shrinkage intensity of Bodnar, Parolya and Schmid (2018), and that for rules that depend on the covariance only up to scale it is invariant to the volatility level. In simulation Gate-R stays within 2.4\% of the oracle loss for a long-only optimiser at every dimension tested. On Nifty~50 and Nifty~100 constituents (2005--2026 data), with five optimisers and two naive benchmarks, Gate-R assigns rule-specific trust (mean weight 0.34--0.47 on maximum Sharpe, 0.68--0.95 on the others) and lowers maximum drawdown relative to the optimiser alone by 2.4 and 1.7 percentage points ($p = 0.003$ and $0.001$), about as much as a constant weight at its average level. Its average net Sharpe ratio is statistically indistinguishable from a fixed 50/50 blend, a percentile-based gate and a hindsight-matched constant ($p > 0.26$ for every average gap). Realised volatility and India VIX explain under 5\% of Gate-R's weight, against 15--20\% for the percentile gate. All results are net of Indian transaction taxes and costs.
 
 \vspace{4pt}
 \noindent\textbf{\textit{Keywords}---}portfolio combining, estimation error, shrinkage intensity, ex-ante tracking error, stationary bootstrap, Indian equity market
@@ -114,7 +114,9 @@ The fragility of mean-variance optimisation to estimation error has been documen
 
 Shrinkage estimators reduce noise in the covariance matrix: Ledoit and Wolf shrink toward a scaled identity \cite{ledoitwolf2004} or a constant-correlation matrix \cite{ledoitwolf2003}. Bayesian approaches such as Black-Litterman \cite{blacklitterman1992} regularise expected returns.
 
-Tu and Zhou \cite{tuzhou2011} instead combine the outputs, blending an optimised portfolio with $1/N$. Kan, Wang and Zhou \cite{kan2022} extend optimal combinations to the case without a risk-free asset, and Lassance, Mart\'{i}n-Utrera and Simaan \cite{lassance2024} study the risk of expected utility under parameter uncertainty. Bodnar, Parolya and Schmid \cite{bps2018} derive the optimal shrinkage of the global minimum-variance (GMV) portfolio toward any target in high dimension. All of these weights rest on analytical moments of the estimated weights, available only for specific (unconstrained, mean-variance) rules. Our estimate replaces the analytical moments with bootstrap moments, so it applies to any rule.
+Tu and Zhou \cite{tuzhou2011} instead combine the outputs, blending an optimised portfolio with $1/N$. Kan, Wang and Zhou \cite{kan2022} extend optimal combinations to the case without a risk-free asset, and Lassance, Mart\'{i}n-Utrera and Simaan \cite{lassance2024} study the risk of expected utility under parameter uncertainty. Bodnar, Parolya and Schmid \cite{bps2018} derive the optimal shrinkage of the global minimum-variance (GMV) portfolio toward any target in high dimension. Frahm and Memmel \cite{frahm2010} construct estimators that shrink the sample GMV portfolio toward $1/N$ and dominate it under normality. All of these weights rest on analytical moments of the estimated weights, available only for specific (unconstrained, mean-variance) rules. Our estimate replaces the analytical moments with bootstrap moments, so it applies to any rule.
+
+The form of Gate-R, one minus an estimated noise-to-distance ratio truncated at zero, is that of the positive-part James--Stein estimator \cite{jamesstein1961}, and the Ledoit--Wolf shrinkage intensity \cite{ledoitwolf2004} is a ratio of the same kind. The resampling literature uses the bootstrap differently. Michaud's resampled efficiency \cite{michaud1998,scherer2002} averages optimiser weights over resamples, without a naive anchor. DeMiguel, Mart\'{i}n-Utrera and Nogales \cite{demiguel2013} choose shrinkage intensities by maximising bootstrap estimates of out-of-sample performance. Gate-R needs neither a performance criterion nor a search over intensities: it uses the bootstrap spread of the active bet only to remove the noise from the observed distance between two rules.
 
 \subsection{Regime-Dependent and Switching Approaches}
 
@@ -176,6 +178,8 @@ Let the loss of the blend relative to the noise-free blend be $L(\delta) = \math
 
 \noindent\textit{Proof.} $\delta\hat{\vec{d}} - \bar{\vec{d}} = -(1-\delta)\bar{\vec{d}} + \delta\vec{e}$; the cross term vanishes in expectation, which gives $L(\delta)$. Setting $L'(\delta) = 0$ gives $\delta^* = S/(S+V)$, and Proposition~\ref{prop:decomp} gives the second form. \hfill$\square$
 
+$L(\delta)$ is the expected squared ex-ante tracking error between the blend and the noise-free target $\vec{w}^R + \bar{\vec{d}}$. Gate-R therefore decides how far to trust the optimiser's \emph{expected} portfolio; like the Tu--Zhou weight, it treats that portfolio as the target and does not correct any bias it has relative to the true optimum.
+
 Gate-R replaces $\mathbb{E}[D^2]$ by the observed $D_t^2$ and $V$ by the bootstrap $V_t$ in (\ref{eq:delta_star}), truncated at zero:
 \begin{equation}
 \delta^{R}_t = \max\!\bigl(0,\; 1 - V_t / D_t^2\bigr).
@@ -186,7 +190,7 @@ The direct plug-in of the Tu--Zhou formula, which estimates $\pi_1$ by the obser
 \delta^{TZ}_t = \frac{D_t^2}{D_t^2 + V_t}.
 \label{eq:tz}
 \end{equation}
-Because $\mathbb{E}[D^2] = S + V$, the observed distance overstates the signal by $V$ on average, so $\delta^{TZ}$ uses a biased estimate of $\pi_1$, while Gate-R uses the unbiased estimate $D^2 - V$. It follows that $\delta^{TZ}_t \ge \delta^{R}_t$ always: the uncorrected plug-in systematically over-trusts the optimiser. We report $\delta^{TZ}$ as the Tu--Zhou baseline.
+Because $\mathbb{E}[D^2] = S + V$, the observed distance overstates the signal by $V$ on average, so $\delta^{TZ}$ uses a biased estimate of $\pi_1$, while Gate-R uses the unbiased estimate $D^2 - V$. It follows that $\delta^{TZ}_t \ge \delta^{R}_t$ always: the uncorrected plug-in systematically over-trusts the optimiser. We report $\delta^{TZ}$ as the Tu--Zhou baseline. It is not Tu and Zhou's own estimator, which evaluates $\pi_1$ and $\pi_2$ from closed-form expressions for mean-variance rules; it applies their formula with our nonparametric inputs and no bias correction, which isolates the effect of the correction.
 
 \begin{proposition}[Analytical shrinkage intensity]
 \label{prop:bps}
@@ -316,7 +320,7 @@ We calibrate costs to the Indian market: STT of 0.1\% on both sides, stamp duty 
 
 \subsection{Performance Metrics and Inference}
 
-We report the net Sharpe ratio, the certainty-equivalent return (CER) at relative risk aversion $\gamma = 5$, average monthly one-way turnover, and maximum drawdown before costs. For pairwise inference we use the HAC Sharpe-difference test of Ledoit and Wolf \cite{ledoitwolf2008} with a quadratic spectral kernel and, because they recommend it in samples of this size, their studentized circular block bootstrap (4,999 resamples, 5-month blocks). Each table of pairwise tests is one family of 60 comparisons (ten pairs, six comparisons each), and we report $p$-values adjusted by Holm's step-down method \cite{holm1979}, which controls the family-wise error rate, and by the Benjamini--Hochberg method \cite{bh1995}, which controls the false discovery rate. Average gaps across the ten pairs are tested with a joint circular block bootstrap that resamples months across all pairs together, and we report the deflated Sharpe ratio \cite{bailey2014}.
+We report the net Sharpe ratio, the certainty-equivalent return $\mathrm{CER} = \bar{r}_g - \tfrac{\gamma}{2}\sigma^2$ at relative risk aversion $\gamma = 5$ (annualised geometric mean net return $\bar{r}_g$ and annualised variance $\sigma^2$ of monthly net returns), average monthly one-way turnover, and maximum drawdown before costs. For pairwise inference we use the HAC Sharpe-difference test of Ledoit and Wolf \cite{ledoitwolf2008} with a quadratic spectral kernel and, because they recommend it in samples of this size, their studentized circular block bootstrap (4,999 resamples, 5-month blocks). Each table of pairwise tests is one family of 60 comparisons (ten pairs, six comparisons each), and we report $p$-values adjusted by Holm's step-down method \cite{holm1979}, which controls the family-wise error rate, and by the Benjamini--Hochberg method \cite{bh1995}, which controls the false discovery rate. Average gaps across the ten pairs are tested with a joint circular block bootstrap that resamples months across all pairs together, and we report the deflated Sharpe ratio \cite{bailey2014}.
 
 % ================================================================
 \section{Empirical Results}
@@ -444,7 +448,7 @@ Tu--Zhou   & 0.6 & $[0.2,\,2.0]$ & 0.019 & 0.4 & $[0.1,\,1.4]$ & 0.022 \\
 \end{tabular}
 \end{small}
 \vspace{2pt}
-\par\noindent\footnotesize Gap: average over pairs of the reduction in maximum drawdown achieved by Gate-R relative to the other variant; a positive gap means Gate-R loses less. Basic bootstrap CI; the $p$-value inverts the same interval.
+\par\noindent\footnotesize Gap: average over pairs of the reduction in maximum drawdown achieved by Gate-R relative to the other variant; a positive gap means Gate-R loses less. Basic bootstrap CI; the $p$-value inverts the same interval. Block resampling breaks up long drawdowns, so the bootstrap distribution is skewed and the estimate can lie near the edge of the interval.
 \end{table}
 
 \subsection{Statistical Tests}
@@ -472,7 +476,7 @@ InvVol--ERC    & Matched    & $-2.42$ & 0.016 & 0.025 & 0.888 & 0.234 \\
 \end{tabular}
 \end{small}
 \vspace{2pt}
-\par\noindent\footnotesize $p$: Ledoit--Wolf HAC test (QS kernel); $p_{\text{boot}}$: studentized circular block bootstrap, 5-month blocks; $p_{\text{Holm}}$, $p_{\text{BH}}$: HAC $p$-values adjusted over all 60 tests. The rejection count is the same with 3- or 8-month blocks.
+\par\noindent\footnotesize $p$: Ledoit--Wolf HAC test (QS kernel); $p_{\text{boot}}$: studentized circular block bootstrap, 5-month blocks; $p_{\text{Holm}}$, $p_{\text{BH}}$: HAC $p$-values adjusted over all 60 tests. The rejection count is the same with 3- or 8-month blocks. Each test uses all months in which both series exist: the 212-month common period for comparisons with Gate-P and the full 248 months otherwise.
 \end{table}
 
 % ---- TABLE: Sharpe Tests N100 ----
@@ -993,9 +997,12 @@ On the Nifty~50 and Nifty~100 over February 2009 to September 2026, Gate-R assig
 \bibitem{bps2018} T.~Bodnar, N.~Parolya, and W.~Schmid, ``Estimation of the global minimum variance portfolio in high dimensions,'' \textit{Eur.\ J.\ Oper.\ Res.}, vol.~266, no.~1, pp.~371--390, 2018.
 \bibitem{chopra1993} V.~K.~Chopra and W.~T.~Ziemba, ``The effect of errors in means, variances, and covariances on optimal portfolio choice,'' \textit{J.\ Portf.\ Manag.}, vol.~19, no.~2, pp.~6--11, 1993.
 \bibitem{demiguel2009optimal} V.~DeMiguel, L.~Garlappi, and R.~Uppal, ``Optimal versus naive diversification: how inefficient is the 1/N portfolio strategy?'' \textit{Rev.\ Financ.\ Stud.}, vol.~22, no.~5, pp.~1915--1953, 2009.
+\bibitem{demiguel2013} V.~DeMiguel, A.~Mart\'{i}n-Utrera, and F.~J.~Nogales, ``Size matters: optimal calibration of shrinkage estimators for portfolio selection,'' \textit{J.\ Bank.\ Finance}, vol.~37, no.~8, pp.~3018--3034, 2013.
 \bibitem{elkaroui2018} N.~El Karoui and E.~Purdom, ``Can we trust the bootstrap in high-dimensions? The case of linear models,'' \textit{J.\ Mach.\ Learn.\ Res.}, vol.~19, no.~5, pp.~1--66, 2018.
+\bibitem{frahm2010} G.~Frahm and C.~Memmel, ``Dominating estimators for minimum-variance portfolios,'' \textit{J.\ Econometrics}, vol.~159, no.~2, pp.~289--302, 2010.
 \bibitem{hansen2001} L.~P.~Hansen and T.~J.~Sargent, ``Robust control and model uncertainty,'' \textit{Amer.\ Econ.\ Rev.}, vol.~91, no.~2, pp.~60--66, 2001.
 \bibitem{holm1979} S.~Holm, ``A simple sequentially rejective multiple test procedure,'' \textit{Scand.\ J.\ Statist.}, vol.~6, no.~2, pp.~65--70, 1979.
+\bibitem{jamesstein1961} W.~James and C.~Stein, ``Estimation with quadratic loss,'' in \textit{Proc.\ Fourth Berkeley Symp.\ Math.\ Statist.\ Probab.}, vol.~1, pp.~361--379, 1961.
 \bibitem{jobson1980} J.~D.~Jobson and B.~M.~Korkie, ``Estimation for Markowitz efficient portfolios,'' \textit{J.\ Amer.\ Statist.\ Assoc.}, vol.~75, no.~371, pp.~544--554, 1980.
 \bibitem{kan2022} R.~Kan, X.~Wang, and G.~Zhou, ``Optimal portfolio choice with estimation risk: no risk-free asset case,'' \textit{Manag.\ Sci.}, vol.~68, no.~3, pp.~2047--2068, 2022.
 \bibitem{kempf2006} A.~Kempf and C.~Memmel, ``Estimating the global minimum variance portfolio,'' \textit{Schmalenbach Bus.\ Rev.}, vol.~58, no.~4, pp.~332--348, 2006.
@@ -1007,9 +1014,11 @@ On the Nifty~50 and Nifty~100 over February 2009 to September 2026, Gate-R assig
 \bibitem{maillard2010} S.~Maillard, T.~Roncalli, and J.~Teiletche, ``The properties of equally weighted risk contribution portfolios,'' \textit{J.\ Portf.\ Manag.}, vol.~36, no.~4, pp.~60--70, 2010.
 \bibitem{markowitz1952} H.~Markowitz, ``Portfolio selection,'' \textit{J.\ Finance}, vol.~7, no.~1, pp.~77--91, 1952.
 \bibitem{michaud1989} R.~O.~Michaud, ``The Markowitz optimization enigma: is `optimized' optimal?'' \textit{Financ.\ Anal.\ J.}, vol.~45, no.~1, pp.~31--42, 1989.
+\bibitem{michaud1998} R.~O.~Michaud, \textit{Efficient Asset Management}. Boston, MA: Harvard Business School Press, 1998.
 \bibitem{nystrup2015} P.~Nystrup, H.~Madsen, and E.~Lindstr\"{o}m, ``Regime-based versus static asset allocation,'' \textit{J.\ Portf.\ Manag.}, vol.~42, no.~1, pp.~103--109, 2015.
 \bibitem{okhrin2006} Y.~Okhrin and W.~Schmid, ``Distributional properties of portfolio weights,'' \textit{J.\ Econometrics}, vol.~134, no.~1, pp.~235--256, 2006.
 \bibitem{politis1994} D.~N.~Politis and J.~P.~Romano, ``The stationary bootstrap,'' \textit{J.\ Amer.\ Statist.\ Assoc.}, vol.~89, no.~428, pp.~1303--1313, 1994.
+\bibitem{scherer2002} B.~Scherer, ``Portfolio resampling: review and critique,'' \textit{Financ.\ Anal.\ J.}, vol.~58, no.~6, pp.~98--109, 2002.
 \bibitem{shu2024} Q.~Shu, B.~Yu, and J.~Mulvey, ``Comparing jump models to HMMs for regime-switching strategies,'' \textit{J.\ Portf.\ Manag.}, 2024.
 \bibitem{tuzhou2011} J.~Tu and G.~Zhou, ``Markowitz meets Talmud: a combination of sophisticated and naive diversification strategies,'' \textit{J.\ Financ.\ Econ.}, vol.~99, no.~1, pp.~204--215, 2011.
 \end{thebibliography}
