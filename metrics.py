@@ -286,3 +286,49 @@ def average_drawdown_diff_test(returns_a: pd.DataFrame, returns_b: pd.DataFrame,
             "Mean MaxDD B": float(np.mean([max_drawdown(b[:, k]) for k in range(b.shape[1])])),
             "Diff": est, "CI Low": float(2 * est - q_hi), "CI High": float(2 * est - q_lo),
             "p-value": float(p)}
+
+
+# ---------------------------------------------------------------------------
+# Out-of-sample variance (the loss Gate-R targets is a variance loss)
+# ---------------------------------------------------------------------------
+def ledoit_wolf_variance_test(returns_a: pd.Series | np.ndarray,
+                              returns_b: pd.Series | np.ndarray) -> tuple[float, float, float]:
+    """H0: Var_a = Var_b. Returns (log variance ratio log σ²_a − log σ²_b, z, two-sided p).
+
+    Ledoit & Wolf (2011): delta method on (μ_a, μ_b, E[r_a²], E[r_b²]) with the same
+    QS-kernel HAC covariance as the Sharpe test. Variances are estimated far more
+    precisely than means, so this test has much more power than the Sharpe test.
+    """
+    x = _excess_pair(returns_a, returns_b, 0.0)
+    T = len(x)
+    _, y, _ = _sharpe_diff_parts(x)          # same centred moment series
+    mu, gam = x.mean(0), (x ** 2).mean(0)
+    var = gam - mu ** 2
+    diff = float(np.log(var[0]) - np.log(var[1]))
+    grad = np.array([-2 * mu[0] / var[0], 2 * mu[1] / var[1], 1 / var[0], -1 / var[1]])
+    se = np.sqrt(max(grad @ _hac_qs(y) @ grad, 1e-300) / T)
+    z = diff / se
+    return diff, float(z), float(2 * (1 - stats.norm.cdf(abs(z))))
+
+
+def average_vol_diff_test(returns_a: pd.DataFrame, returns_b: pd.DataFrame,
+                          block: int = cfg.SR_BOOT_BLOCK, M: int = cfg.SR_BOOT_M,
+                          seed: int = cfg.SR_BOOT_SEED, level: float = cfg.CI_LEVEL) -> dict:
+    """H0: the average over pairs (columns) of AnnVol_a − AnnVol_b is zero.
+
+    Same joint circular block bootstrap as `average_sharpe_diff_test` (months resampled
+    jointly across pairs); basic bootstrap CI and p-value.
+    """
+    a, b = returns_a.values, returns_b.values
+    stat = lambda i: float(np.mean([annualised_vol(a[i, k]) - annualised_vol(b[i, k])  # noqa: E731
+                                    for k in range(a.shape[1])]))
+    T = len(a)
+    est = stat(np.arange(T))
+    idx = circular_block_indices(T, block, M, np.random.default_rng(seed))
+    boot = np.array([stat(idx[m]) for m in range(M)])
+    q_lo, q_hi = np.quantile(boot, [(1 - level) / 2, 1 - (1 - level) / 2])
+    p = (np.sum(np.abs(boot - est) >= abs(est)) + 1) / (M + 1)
+    return {"Mean Vol A": float(np.mean([annualised_vol(a[:, k]) for k in range(a.shape[1])])),
+            "Mean Vol B": float(np.mean([annualised_vol(b[:, k]) for k in range(b.shape[1])])),
+            "Diff": est, "CI Low": float(2 * est - q_hi), "CI High": float(2 * est - q_lo),
+            "p-value": float(p)}

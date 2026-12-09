@@ -12,8 +12,9 @@ import robustness
 from disagreement_gate import stationary_bootstrap_indices
 from disagreement_gate import tu_zhou_plugin
 from metrics import (annualised_return, annualised_vol, average_drawdown_diff_test,
-                     average_sharpe_diff_test, bh_adjust, deflated_sharpe_ratio, holm_adjust,
-                     ledoit_wolf_bootstrap_sharpe_test, ledoit_wolf_sharpe_test, max_drawdown,
+                     average_sharpe_diff_test, average_vol_diff_test, bh_adjust,
+                     deflated_sharpe_ratio, holm_adjust, ledoit_wolf_bootstrap_sharpe_test,
+                     ledoit_wolf_sharpe_test, ledoit_wolf_variance_test, max_drawdown,
                      sharpe_ratio, summary_metrics)
 
 
@@ -119,6 +120,39 @@ def table17_drawdown_gap(res, start=None) -> pd.DataFrame:
         common = A.dropna().index.intersection(B.dropna().index)
         rows.append({"Comparison": f"{a} minus {b}", "Months": len(common),
                      **average_drawdown_diff_test(A.loc[common], B.loc[common])})
+    return pd.DataFrame(rows)
+
+
+def table18_variance_tests(res, main: str = cfg.MAIN_VARIANT) -> pd.DataFrame:
+    """Out-of-sample volatility of Gate-R vs every other variant, per pair: Ledoit-Wolf
+    (2011) HAC test of equal variances, Holm and BH adjusted over the whole table.
+    Same comparisons and sample convention as Table 2 (all months both series exist)."""
+    rows = []
+    for pair in res["gate"]:
+        g = res["net"][(pair, main)]
+        for other in (v for v in cfg.VARIANTS if v != main):
+            o = res["net"][(pair, other)]
+            common = g.index.intersection(o.index)
+            g_c, o_c = g.reindex(common), o.reindex(common)
+            log_ratio, z, p = ledoit_wolf_variance_test(g_c, o_c)
+            rows.append({"Pair": pair, "Comparison": f"{main} vs {other}", "Months": len(common),
+                         f"Vol {main}": annualised_vol(g_c), "Vol Other": annualised_vol(o_c),
+                         "Log var ratio": log_ratio, "z": z, "p-value": p})
+    return _with_adjusted(pd.DataFrame(rows), "p-value")
+
+
+def table18b_average_vol_gap(res, start=None) -> pd.DataFrame:
+    """Joint block-bootstrap test of the average annualised-volatility gap across pairs,
+    on the common period (as Table 2c)."""
+    start = common_start(res) if start is None else start
+    pairs = list(res["gate"])
+    frame = lambda v: pd.DataFrame({p: res["net"][(p, v)].loc[start:] for p in pairs})  # noqa: E731
+    rows = []
+    for a, b in AVERAGE_GAP_COMPARISONS:
+        A, B = frame(a), frame(b)
+        common = A.dropna().index.intersection(B.dropna().index)
+        rows.append({"Comparison": f"{a} minus {b}", "Months": len(common),
+                     **average_vol_diff_test(A.loc[common], B.loc[common])})
     return pd.DataFrame(rows)
 
 
@@ -249,6 +283,8 @@ def main(res: dict | None = None) -> dict:
         "table2c": table2c_average_gap(res),
         "table16": table16_rf_sensitivity(res),
         "table17": table17_drawdown_gap(res),
+        "table18": table18_variance_tests(res),
+        "table18b": table18b_average_vol_gap(res),
     }
     tables["table1"].to_csv(out / "table1_main_results.csv", index=False, float_format="%.6f")
     tables["table1_common"].to_csv(out / "table1b_common_period.csv", index=False, float_format="%.6f")
@@ -259,6 +295,8 @@ def main(res: dict | None = None) -> dict:
     tables["table5"].to_csv(out / "table5_subperiods.csv", index=False, float_format="%.6f")
     tables["table16"].to_csv(out / "table16_rf_sensitivity.csv", float_format="%.6f")
     tables["table17"].to_csv(out / "table17_drawdown_gap.csv", index=False, float_format="%.6f")
+    tables["table18"].to_csv(out / "table18_variance_tests.csv", index=False, float_format="%.6f")
+    tables["table18b"].to_csv(out / "table18b_average_vol_gap.csv", index=False, float_format="%.6f")
 
     rob = res.get("robustness", {})
     if rob:
