@@ -34,6 +34,10 @@ Tu-Zhou is the plug-in weight D²/(D² + V), the Tu–Zhou (2011) formula withou
 
 Full tables: `results/table1b_common_period.csv` (Nifty 50) and `results/nifty100/table1b_common_period.csv`.
 Figures: `figures/` and `figures/nifty100/`. Monte Carlo tables A–D: `results/table[ABCD]*.csv`.
+Variance tests (Gate-R vs every variant; the loss the gate targets is a variance loss):
+`table18_variance_tests.csv`, `table18b_average_vol_gap.csv`. Does δ forecast the optimiser's
+next-month risk advantage? `table19_trust_validation.csv`. Trust by pair: `figure8_trust_by_pair`.
+All are rebuilt from the saved pickle by `generate_tables.py` / `generate_figures.py`.
 Survivorship check (stocks already trading by Dec 2005): `results/balanced/` and `results/nifty100/balanced/`.
 Caveats (survivorship bias, constant 6.5% risk-free rate, no point-in-time membership) are listed in
 the paper's data section.
