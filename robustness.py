@@ -58,7 +58,7 @@ def run_sensitivity_lookback(backtest: Backtest, grid: list[int] = cfg.LOOKBACK_
 
 def run_alternative_distances(backtest: Backtest) -> pd.DataFrame:
     """Net Sharpe and mean δ of the gated strategy under each distance; plus rank
-    correlation of each distance's D_t with the Mahalanobis D_t."""
+    correlation of each distance's D_t with the tracking-error D_t."""
     rows = []
     for pair, a, r in backtest.pairs:
         base = backtest.disagreement_series(a.__name__, r.__name__, "tracking_error")
@@ -210,7 +210,8 @@ def bps_alpha(R: np.ndarray) -> float:
     """Consistent shrinkage intensity of Bodnar, Parolya & Schmid (2018) toward 1/N.
 
     R_b = (1 - c)(b'Sb)(1'S^-1 1) - 1,  alpha = (1 - c)R_b / (c + (1 - c)R_b),  c = N/T.
-    TODO(verify): check against eqs. 2.24-2.26 of the paper.
+    alpha is the weight on the sample GMV (BPS 2018, eq. 2.12); R_b estimator eq. 2.24,
+    plug-in intensity eq. 2.26 (case c < 1). Consistency is checked in tests/test_gate.py.
     """
     T, N = R.shape
     c = N / T
