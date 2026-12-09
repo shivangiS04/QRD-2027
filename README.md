@@ -50,6 +50,7 @@ QRD_UNIVERSE=nifty100 python run_backtest.py   # Nifty 100, ~75 min
 python montecarlo.py                           # paper §4, ~12 h at MC_PATHS=500 (config.py)
 python montecarlo.py --constraint-check        # table D: long-only vs unconstrained, ~20 min
 QRD_BALANCED=1 python run_backtest.py          # survivorship check -> results/balanced/
+QRD_PIT=1 python run_backtest.py               # point-in-time membership -> results/pit/ (see membership/README.md)
 python run_block_sensitivity.py                # Gate-R block lengths 10/20/40 days -> table15 (slow)
 QRD_UNIVERSE=nifty100 python run_block_sensitivity.py
 pytest tests/                                  # unit + integration tests, synthetic data, ~20 s

@@ -68,7 +68,7 @@ class Backtest:
 
     def __init__(self, prices: pd.DataFrame, pairs: list[tuple[str, Callable, Callable]],
                  use_cache: bool = True, delta_max: float = cfg.DELTA_MAX,
-                 lookback: int = cfg.LOOKBACK_H) -> None:
+                 lookback: int = cfg.LOOKBACK_H, members: pd.DataFrame | None = None) -> None:
         self.prices = prices.loc[cfg.START_DATE: cfg.END_DATE]
         self.returns = compute_returns(self.prices)
         self.tickers = list(self.returns.columns)
@@ -76,6 +76,7 @@ class Backtest:
         self.delta_max = delta_max
         self.lookback = lookback
         self.use_cache = use_cache
+        self.members = members   # optional bool (dates x tickers): eligible only while an index member
 
         self.strategies = {}
         for _, a, r in pairs:
@@ -103,6 +104,9 @@ class Backtest:
         h.update(f"{np.nansum(self.returns.values):.10f}".encode())
         h.update(",".join(sorted(self.strategies)).encode())
         h.update(f"{cfg.COV_WINDOW}-{cfg.MIN_OBS}-{cfg.RF_ANNUAL}".encode())
+        if self.members is not None:   # editing the membership file must not reuse stale weights
+            h.update(pd.util.hash_pandas_object(self.members.astype(int), index=True).values.tobytes())
+            h.update(",".join(self.members.columns).encode())
         return h.hexdigest()
 
     def _eligible_window(self, t: pd.Timestamp) -> tuple[list[str] | None, pd.DataFrame | None]:
@@ -111,9 +115,12 @@ class Backtest:
         price_t = self.prices.loc[t]
         counts = window.notna().sum()
         zero_frac = window.eq(0).sum() / counts.clip(lower=1)
+        member = (self.members.reindex(index=[t], columns=self.tickers, fill_value=False).iloc[0]
+                  if self.members is not None else None)   # membership as of t only: no look-ahead
         elig = [c for c in self.tickers
                 if counts[c] >= cfg.MIN_OBS and zero_frac[c] < 0.5   # guard against stale data
-                and np.isfinite(price_t.get(c, np.nan))]
+                and np.isfinite(price_t.get(c, np.nan))
+                and (member is None or bool(member[c]))]
         if len(elig) < 2:
             return None, None
         w = window[elig].dropna(how="any")

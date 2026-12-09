@@ -12,8 +12,13 @@ _SUB = "" if UNIVERSE == "nifty50" else UNIVERSE
 # BALANCED_CUTOFF and writes to its own "balanced" sub-folders (prices are shared).
 BALANCED = os.environ.get("QRD_BALANCED", "0") == "1"
 BALANCED_CUTOFF = "2005-12-31"   # a full covariance window before the first rebalance date
+# Survivorship fix: QRD_PIT=1 makes a stock eligible at rebalance date t only if it was an index
+# member at t (spells in membership/*.csv, NSE effective dates) and writes to "pit" sub-folders.
+PIT = os.environ.get("QRD_PIT", "0") == "1"
 
 ROOT = Path(__file__).resolve().parent
+if PIT:
+    _SUB = str(Path(_SUB) / "pit")     # own prices too: the universe includes past members
 _PRICE_DIR = ROOT / "data" / _SUB
 if BALANCED:
     _SUB = str(Path(_SUB) / "balanced")
@@ -67,6 +72,18 @@ NIFTY_NEXT50_TICKERS = [
 assert len(NIFTY_NEXT50_TICKERS) == 50 and not set(NIFTY_NEXT50_TICKERS) & set(NIFTY50_TICKERS)
 
 TICKERS = NIFTY50_TICKERS if UNIVERSE == "nifty50" else NIFTY50_TICKERS + NIFTY_NEXT50_TICKERS
+
+# Point-in-time membership spells: one row per (ticker, start, end) with start inclusive and end
+# exclusive (blank = still a member). See membership/README.md.
+MEMBERSHIP_DIR = ROOT / "membership"
+MEMBERSHIP_FILES = {"nifty50": ["nifty50.csv"], "nifty100": ["nifty50.csv", "niftynext50.csv"]}[UNIVERSE]
+MEMBERSHIP_SIZE = {"nifty50": 50, "nifty100": 100}[UNIVERSE]
+if PIT:   # download every stock that was a member at any time, not only today's members
+    import csv as _csv
+    for _f in MEMBERSHIP_FILES:
+        if (MEMBERSHIP_DIR / _f).exists():
+            with open(MEMBERSHIP_DIR / _f, newline="", encoding="utf-8") as _fh:
+                TICKERS = TICKERS + [r["ticker"] for r in _csv.DictReader(_fh) if r["ticker"] not in TICKERS]
 
 # Older Yahoo symbols used to back-fill history for renamed/demerged names.
 TICKER_ALIASES = {

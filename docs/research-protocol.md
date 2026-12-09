@@ -28,6 +28,7 @@ a reported number.
 | `test_truth_matches_gmv_theory` | MC truth: V = σ²_GMV (N−1)/(T−N−1), d̄ = w* − 1/N |
 | `test_small_run_obeys_propositions` | MC: E[D²] = S + V, oracle beats both standalone strategies, δ* flat in S3 |
 | `test_s2_holds_total_variance_fixed`, `test_s3_scales_covariance` | Scenario designs do what the paper says |
+| `test_membership.py` | Spells are start-inclusive, end-exclusive; validation flags bad, overlapping and wrong-size months; a stock is never held before it joins the index; the membership mask is in the cache key |
 
 ## Adding a strategy
 
