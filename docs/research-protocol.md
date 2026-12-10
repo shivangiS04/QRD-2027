@@ -24,8 +24,9 @@ a reported number.
 | `test_percentile_rank_midrank` | Gate-P uses mid-ranks; empty history → 0.5 |
 | `test_stationary_bootstrap_indices` | Indices in range; block continuation ≈ 1 − 1/block |
 | `test_disagreement_decomposition` | Proposition 1: E[D²] = signal + V |
-| `test_extensions.py` | EWMA and band never increase δ's total variation; flat cost vectors reproduce the default simulation exactly; κ = 1 is Gate-R; the bootstrap-size check reports no error when the two halves of the resamples coincide; the risk-free rate for month m is the one known at its start |
+| `test_extensions.py` | EWMA and band never increase δ's total variation; flat cost vectors reproduce the default simulation exactly; κ = 1 is Gate-R; the risk-free rate for month m is the one known at its start |
 | `test_gmv_disagreement_equals_excess_variance` | Proposition 3(a): ‖w_GMV − w_R‖²_Σ = σ²_R − σ²_GMV |
+| `test_bootstrap_size_check` | The Monte Carlo error of δ from B resamples is zero when the two halves of the resamples coincide |
 | `test_scale_invariance`, `test_ratio_gate_scale_invariant` | Scaling returns by s leaves weights and δ unchanged |
 | `test_truth_matches_gmv_theory` | MC truth: V = σ²_GMV (N−1)/(T−N−1), d̄ = w* − 1/N |
 | `test_resampler.py` | Bayesian weights are positive, blocked and have bootstrap variance; pseudo-samples match weighted moments; at high N/T the stationary bootstrap's V̂ explodes and the Bayesian one does not |
