@@ -58,7 +58,7 @@ python montecarlo.py --resampler-check         # table E: stationary vs block Ba
 QRD_BALANCED=1 python run_backtest.py          # survivorship check -> results/balanced/
 python run_block_sensitivity.py                # Gate-R block lengths 10/20/40 days -> table15 (slow)
 QRD_UNIVERSE=nifty100 python run_block_sensitivity.py
-python run_extensions.py                       # turnover-aware Gate-R, κ-scaled V, fuller costs, time-varying rf
+python run_extensions.py                       # turnover-aware Gate-R, κ-scaled V, B-resample error, fuller costs, time-varying rf
 QRD_UNIVERSE=nifty100 python run_extensions.py
 pytest tests/                                  # unit + integration tests, synthetic data, ~20 s
 ```

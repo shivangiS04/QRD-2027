@@ -70,6 +70,16 @@ def test_extension_tables(monkeypatch):
     assert len(fc) == len(cfg.VARIANTS) and fc.filter(like="full costs").notna().all().all()
 
 
+def test_bootstrap_size_check(monkeypatch):
+    bt = _bt(monkeypatch)
+    bt.run_full()
+    out = robustness.bootstrap_size_check(bt).iloc[0]
+    assert out["B"] == cfg.BOOT_B and 0 <= out["se_delta"] <= 0.5 and np.isfinite(out["mean_delta"])
+    # identical halves carry no resampling noise, so the estimated Monte Carlo error is zero
+    bt.boot = {t: {k: np.vstack([w[: len(w) // 2]] * 2) for k, w in d.items()} for t, d in bt.boot.items()}
+    assert robustness.bootstrap_size_check(bt)["se_delta"].iloc[0] == 0
+
+
 def test_rf_series_uses_rate_known_at_month_start(tmp_path):
     f = tmp_path / "rf.csv"
     pd.DataFrame({"date": ["2020-01-10", "2020-01-31", "2020-02-14", "2020-04-30"],

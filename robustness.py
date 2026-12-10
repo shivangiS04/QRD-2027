@@ -236,6 +236,30 @@ def run_v_scale(backtest: Backtest, start, grid=cfg.V_SCALE_GRID) -> pd.DataFram
     return pd.DataFrame(rows)
 
 
+def bootstrap_size_check(backtest: Backtest) -> pd.DataFrame:
+    """Monte Carlo error of Gate-R's δ from using B bootstrap resamples, per pair.
+
+    The two halves of a date's B resamples are independent given the data, so the δ computed
+    from each half differs only by resampling noise: SE(δ with B) ≈ RMS(δ_half1 − δ_half2) / 2.
+    """
+    rows = []
+    for pair, a, r in backtest.pairs:
+        an, rn = a.__name__, r.__name__
+        g = backtest.ratio_gate_series(an, rn).astype(float)    # also loads the bootstrap
+        diff = []
+        for t in g.index:
+            elig, M = backtest.covs[t]
+            db = backtest._boot(an, t, len(elig)) - backtest._boot(rn, t, len(elig))
+            h = len(db) // 2
+            diff.append(ratio_gate(g.at[t, "D2"], self_disagreement(db[:h], M))
+                        - ratio_gate(g.at[t, "D2"], self_disagreement(db[h:], M)))
+        diff = np.asarray(diff)
+        rows.append({"pair": pair, "B": len(db), "mean_delta": float(g["delta"].mean()),
+                     "se_delta": float(np.sqrt(np.mean(diff ** 2)) / 2),
+                     "max_abs_half_diff": float(np.abs(diff).max())})
+    return pd.DataFrame(rows)
+
+
 def run_full_costs(backtest: Backtest, res: dict, start, impact_grid=cfg.IMPACT_NEXT50_GRID) -> pd.DataFrame:
     """Net Sharpe of every (pair, variant) under the fuller cost schedule (separate buy and sell
     costs incl. exchange, SEBI and GST charges), plus an extra per-side cost on Nifty Next 50
