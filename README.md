@@ -100,3 +100,8 @@ Start at [docs/README.md](docs/README.md).
 Branch from `main` as `feature/<topic>` or `fix/<topic>`, run the tests, and open a PR for review.
 Rules that every change must keep: no look-ahead, valid long-only weights, constants only in
 `config.py`, and a test for every behaviour change. See [docs/research-protocol.md](docs/research-protocol.md).
+
+## License
+
+Code is released under the MIT License; see [LICENSE](LICENSE). Index prices are downloaded
+from Yahoo Finance at run time and are not redistributed here.
