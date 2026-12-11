@@ -21,7 +21,7 @@ a reported number.
 |---|---|
 | `test_ratio_gate_bounds` | Gate-R δ ∈ [0, 1]; D² = 0 or NaN → δ = 0 |
 | `test_membership.py` | Spells are start-inclusive, end-exclusive; validation flags bad, overlapping and wrong-size months; a stock is never held before it joins the index; the membership mask is in the cache key |
-| `test_percentile_rank_midrank` | Gate-P uses mid-ranks; empty history → 0.5 |
+| `test_percentile_rank_strict` | Gate-P counts only strictly lower history (ties do not count, §3.9); empty history → 0.5 |
 | `test_stationary_bootstrap_indices` | Indices in range; block continuation ≈ 1 − 1/block |
 | `test_disagreement_decomposition` | Proposition 1: E[D²] = signal + V |
 | `test_extensions.py` | EWMA and band never increase δ's total variation; flat cost vectors reproduce the default simulation exactly; κ = 1 is Gate-R; the risk-free rate for month m is the one known at its start |
