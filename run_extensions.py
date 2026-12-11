@@ -1,6 +1,7 @@
 """Robustness extensions -> results/[nifty100/]ext_*.csv. The main specification is unchanged.
 
-Turnover-aware Gate-R (EWMA / no-trade band), Gate-R with κ-scaled V, the fuller Indian
+Turnover-aware Gate-R (EWMA / no-trade band), Gate-R with κ-scaled V, the Monte Carlo error
+of δ from using B bootstrap resamples, the fuller Indian
 cost schedule with a Nifty Next 50 impact grid, and (if data/rf_india_91d.csv exists) a
 time-varying risk-free rate. Reuses the weight and bootstrap caches (as run_backtest.py does)
 and never writes the results pickle.
@@ -44,6 +45,11 @@ def main() -> None:
     vs.to_csv(out / "ext_v_scale.csv", index=False, float_format="%.6f")
     print("\nGate-R with V scaled by kappa, averages over pairs:")
     print(vs.groupby("kappa")[["mean_delta", "net_sharpe", "ann_vol", "max_dd"]].mean().round(4).to_string())
+
+    bs = robustness.bootstrap_size_check(bt)
+    bs.to_csv(out / "ext_bootstrap_size.csv", index=False, float_format="%.6f")
+    print(f"\nMonte Carlo error of Gate-R delta with B = {int(bs['B'].iloc[0])} resamples, by pair:")
+    print(bs.round(4).to_string(index=False))
 
     fc = robustness.run_full_costs(bt, res, start)
     fc.to_csv(out / "ext_full_costs.csv", index=False, float_format="%.6f")
