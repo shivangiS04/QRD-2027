@@ -10,6 +10,9 @@ E[D²] = signal + V, so δ estimates signal / (signal + noise): the Tu–Zhou op
 
 Gate-P (benchmark). δ = δ_max · (1 − p_t), p_t = percentile rank of D within its
 own trailing history. It reacts to the volatility level, which Gate-R does not.
+
+Gate-S (extension). Gate-R applied block by block across the spectrum of M, so each
+group of directions of the active bet gets its own δ_g = max(0, 1 − V_g / D²_g).
 """
 from __future__ import annotations
 
@@ -122,6 +125,52 @@ def tu_zhou_plugin(d2: float, v: float) -> float:
     if not (np.isfinite(d2) and np.isfinite(v)) or d2 <= 0 or d2 + v <= 0:
         return 0.0
     return float(d2 / (d2 + v))
+
+
+# ------------------------------------------------------------------------ Gate-S
+def dyadic_blocks(n: int) -> list[slice]:
+    """Consecutive blocks of sizes 1, 2, 4, ... covering 0..n−1; the last takes what is left."""
+    out, start, size = [], 0, 1
+    while start < n:
+        out.append(slice(start, min(n, start + size)))
+        start, size = start + size, 2 * size
+    return out
+
+
+def spectral_gate(d, d_boot, metric, blocks=dyadic_blocks) -> tuple[np.ndarray, np.ndarray]:
+    """Gate-S: Gate-R applied block by block across the spectrum of M.
+
+    u_1, ..., u_{N−1} are the eigenvectors of M restricted to zero-sum bets, by decreasing
+    eigenvalue λ_k (u_1 is the market-like direction). They are orthogonal in both the
+    Euclidean and the M inner product, so with a_k = u_k'd
+        D² = Σ_k λ_k a_k²,    V = Σ_k λ_k Var_b(u_k'd_b),
+    and Proposition 1 holds direction by direction. Within each block g of directions
+        δ_g = max(0, 1 − V_g / D²_g),    d̃ = Σ_g δ_g P_g d,
+    with P_g the projector on the block. One block covering every direction is Gate-R.
+    The oracle risk Σ_g S_g V_g / (S_g + V_g) is never above Gate-R's S V / (S + V) and is
+    equal only when S_g / V_g is the same in every block.
+
+    Returns (d̃, table): d̃ sums to zero; table has one row (D²_g, V_g, δ_g) per block.
+    w_R + d̃ can have negative entries; project it on the simplex in the M norm.
+    """
+    d, M = np.asarray(d, float), np.asarray(metric, float)
+    n = len(d)
+    C = np.eye(n) - 1.0 / n
+    lam, U = np.linalg.eigh(C @ M @ C)
+    keep = np.argsort(lam)[::-1][: n - 1]            # drop the null direction (1, ..., 1)
+    lam, U = lam[keep], U[:, keep]
+    a = U.T @ d
+    dev = np.asarray(d_boot, float)
+    dev = dev - dev.mean(axis=0)
+    d2_k = lam * a ** 2
+    v_k = lam * np.mean((dev @ U) ** 2, axis=0)
+    delta_k = np.empty(n - 1)
+    table = []
+    for b in blocks(n - 1):
+        d2_g, v_g = float(d2_k[b].sum()), float(v_k[b].sum())
+        delta_k[b] = ratio_gate(d2_g, v_g)
+        table.append((d2_g, v_g, delta_k[b.start]))
+    return U @ (delta_k * a), np.array(table)
 
 
 # ------------------------------------------------------- turnover-aware gates

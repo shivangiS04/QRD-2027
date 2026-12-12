@@ -28,7 +28,9 @@ from threadpoolctl import threadpool_limits
 
 import config as cfg
 from disagreement_gate import (bayesian_block_weights, compute_gate, ratio_gate, self_disagreement,
-                               stationary_bootstrap_indices, tu_zhou_plugin, weighted_pseudo_sample)
+                               spectral_gate, stationary_bootstrap_indices, tu_zhou_plugin,
+                               weighted_pseudo_sample)
+from strategies import project_long_only
 
 log = logging.getLogger(__name__)
 
@@ -313,6 +315,61 @@ def run_constraint_check(calib: dict, n_jobs: int | None = cfg.N_JOBS,
     return out.reset_index()
 
 
+# ------------------------------------------------------------------ Table F
+F_RULES = ["Gate-R", "Gate-S", "Aggressive", "Robust", "Oracle"]
+
+
+def _f_windows(args):
+    """Table D's windows and resamples (same seeds), scored for Gate-R and Gate-S."""
+    calib, kind, n, chunk, params, tr, s = args
+    with threadpool_limits(limits=1):
+        opt = OPTIMISERS[kind]
+        rng = np.random.default_rng([s["seed"], 98, n, list(OPTIMISERS).index(kind), chunk])
+        rows = []
+        for _ in range(s["chunk"]):
+            R = simulate(rng, *params[:2], calib["mu_f"], calib["sig_f"], 1.0, s["T"])
+            d = active_bet(R, opt)
+            M = LedoitWolf().fit(R).covariance_
+            d_boot = np.array([active_bet(X, opt) for X in resamples(R, s["boot_b"], rng)])
+            d_s, _ = spectral_gate(d, d_boot, M)
+            if kind == "long-only":    # the backtest's rule: keep the blend long-only
+                d_s = project_long_only(1.0 / n + d_s, M) - 1.0 / n
+            delta_r = ratio_gate(float(d @ M @ d), self_disagreement(d_boot, M))
+            bets = {"Gate-R": delta_r * d, "Gate-S": d_s, "Aggressive": d, "Robust": 0.0 * d,
+                    "Oracle": tr["delta_star"] * d}
+            row = {"optimiser": kind, "N": n}
+            for rule, x in bets.items():
+                err = x - tr["d_bar"]
+                row[f"loss_{rule}"] = float(err @ tr["sigma"] @ err)
+            rows.append(row)
+        return rows
+
+
+def run_spectral_check(calib: dict, n_jobs: int | None = cfg.N_JOBS) -> pd.DataFrame:
+    """Table F: loss of Gate-S and Gate-R relative to the oracle scalar δ*, on Table D's design.
+
+    A ratio below 1 means the rule beats the best single δ. The last columns are the paired
+    loss difference Gate-S − Gate-R over the (independent) windows and its t-statistic.
+    """
+    s = dict(T=cfg.MC_T, seed=cfg.MC_SEED, truth_reps=cfg.MC_D_TRUTH_REPS,
+             boot_b=cfg.MC_D_BOOT_B, chunk=cfg.MC_D_CHUNK)
+    cells = [(calib, k, n, s) for k in OPTIMISERS for n in cfg.MC_N_GRID]
+    with ProcessPoolExecutor(max_workers=n_jobs) as ex:
+        truths = dict(ex.map(_d_truth, cells))
+        jobs = [(calib, k, n, c, *truths[(k, n)], s) for k in OPTIMISERS for n in cfg.MC_N_GRID
+                for c in range(cfg.MC_D_WINDOWS // cfg.MC_D_CHUNK)]
+        df = pd.DataFrame([r for rows in ex.map(_f_windows, jobs) for r in rows])
+    df["gap"] = df["loss_Gate-S"] - df["loss_Gate-R"]
+    g = df.groupby(["optimiser", "N"], sort=False)
+    oracle = g["loss_Oracle"].mean()
+    out = pd.DataFrame({"windows": g.size()})
+    for r in F_RULES[:-1]:
+        out[f"loss {r}"] = g[f"loss_{r}"].mean() / oracle
+    out["Gate-S − Gate-R"] = g["gap"].mean() / oracle
+    out["t-stat"] = g["gap"].mean() / (g["gap"].std(ddof=1) / np.sqrt(g.size()))
+    return out.reset_index()
+
+
 # ------------------------------------------------------------------ entry point
 def load_calibration() -> dict:
     from data_loader import compute_returns, load_index, load_prices
@@ -347,6 +404,12 @@ if __name__ == "__main__":
         tE = run_constraint_check(load_calibration(), methods=tuple(cfg.MC_E_METHODS))
         tE.to_csv(cfg.RESULTS_DIR / "tableE_mc_resampler.csv", index=False, float_format="%.6g")
         print(tE.round(4).to_string(index=False), f"\n{time.time() - t0:.0f}s")
+        sys.exit(0)
+    if "--spectral-check" in sys.argv:     # Table F: Gate-S against Gate-R on Table D's windows
+        t0 = time.time()
+        tF = run_spectral_check(load_calibration())
+        tF.to_csv(cfg.RESULTS_DIR / "tableF_mc_spectral.csv", index=False, float_format="%.6g")
+        print(tF.round(4).to_string(index=False), f"\n{time.time() - t0:.0f}s")
         sys.exit(0)
     if "--constraint-check" in sys.argv:   # Table D only (~1-2 h); Tables A-C take ~12 h
         t0 = time.time()

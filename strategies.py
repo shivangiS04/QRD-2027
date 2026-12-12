@@ -63,6 +63,31 @@ def _min_var_weights(cov: np.ndarray, name: str) -> np.ndarray:
     return _clean(res.x)
 
 
+def project_long_only(w: np.ndarray, metric: np.ndarray) -> np.ndarray:
+    """Nearest long-only, fully invested portfolio to w in the metric norm:
+    argmin (x − w)'M(x − w) over the simplex. The simplex is convex, so the result is
+    never further (in the M norm) from any long-only target than w is. Used by Gate-S.
+    If the solver fails, negative weights are clipped and the rest rescaled (closer to w
+    than 1/N would be), and the failure is logged and counted."""
+    w = np.asarray(w, float)
+    n = len(w)
+    if w.min() >= 0:
+        return _clean(w)
+    S = metric / np.mean(np.diag(metric))    # conditioning
+    x0 = _clean(w)
+    res = minimize(
+        lambda x: (x - w) @ S @ (x - w), x0, jac=lambda x: 2 * S @ (x - w), method="SLSQP",
+        bounds=[(0.0, 1.0)] * n,
+        constraints=[{"type": "eq", "fun": lambda x: x.sum() - 1.0, "jac": lambda x: np.ones(n)}],
+        options={"maxiter": 1000, "ftol": 1e-12},
+    )
+    if not res.success or not _valid(res.x):
+        FALLBACK_COUNTS["project_long_only"] = FALLBACK_COUNTS.get("project_long_only", 0) + 1
+        log.warning("project_long_only: optimiser failed (%s); clipping negative weights", res.message)
+        return x0
+    return _clean(res.x)
+
+
 # ---------------------------------------------------------------------------
 # Aggressive (optimised) strategies
 # ---------------------------------------------------------------------------

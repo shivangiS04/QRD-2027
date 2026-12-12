@@ -55,10 +55,11 @@ QRD_PIT=1 python run_backtest.py               # point-in-time membership -> res
 python montecarlo.py                           # paper §4, ~12 h at MC_PATHS=500 (config.py)
 python montecarlo.py --constraint-check        # table D: long-only vs unconstrained, ~20 min
 python montecarlo.py --resampler-check         # table E: stationary vs block Bayesian bootstrap, ~40 min
+python montecarlo.py --spectral-check          # table F: Gate-S (blockwise Gate-R) vs Gate-R with known truth
 QRD_BALANCED=1 python run_backtest.py          # survivorship check -> results/balanced/
 python run_block_sensitivity.py                # Gate-R block lengths 10/20/40 days -> table15 (slow)
 QRD_UNIVERSE=nifty100 python run_block_sensitivity.py
-python run_extensions.py                       # turnover-aware Gate-R, κ-scaled V, B-resample error, fuller costs, time-varying rf
+python run_extensions.py                       # turnover-aware Gate-R, κ-scaled V, Gate-S, B-resample error, fuller costs, time-varying rf
 QRD_UNIVERSE=nifty100 python run_extensions.py
 pytest tests/                                  # unit + integration tests, synthetic data, ~20 s
 ```
