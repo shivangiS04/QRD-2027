@@ -10,8 +10,10 @@ import config as cfg
 from backtest import Backtest
 from data_loader import compute_returns
 from disagreement_gate import (band_delta, percentile_rank, ratio_gate, self_disagreement,
-                               smooth_delta, stationary_bootstrap_indices)
-from metrics import annualised_vol, avg_monthly_turnover, max_drawdown, net_returns, sharpe_ratio
+                               smooth_delta, spectral_gate, stationary_bootstrap_indices)
+from metrics import (annualised_vol, avg_monthly_turnover, ledoit_wolf_bootstrap_sharpe_test,
+                     ledoit_wolf_variance_test, max_drawdown, net_returns, sharpe_ratio)
+from strategies import project_long_only
 
 log = logging.getLogger(__name__)
 
@@ -234,6 +236,56 @@ def run_v_scale(backtest: Backtest, start, grid=cfg.V_SCALE_GRID) -> pd.DataFram
                          "net_sharpe": sharpe_ratio(net), "ann_vol": annualised_vol(net),
                          "max_dd": max_drawdown(res["gross"].loc[start:])})
     return pd.DataFrame(rows)
+
+
+def spectral_gate_weights(backtest: Backtest, agg: str, rob: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Gate-S blend per simulation date: weights (dates x tickers) and the block table
+    (one row per date and block: D2, V, delta). Uses the cached bootstrap, dated ≤ t."""
+    backtest._prepare_bootstrap()
+    weights, blocks = {}, []
+    for t in backtest.sim_dates:
+        elig, M = backtest.covs[t]
+        wa = backtest.weights[agg].loc[t, elig].values
+        wr = backtest.weights[rob].loc[t, elig].values
+        d_boot = backtest._boot(agg, t, len(elig)) - backtest._boot(rob, t, len(elig))
+        shrunk, table = spectral_gate(wa - wr, d_boot, M)
+        weights[t] = pd.Series(project_long_only(wr + shrunk, M), index=elig)
+        blocks += [{"date": t, "block": g, "D2": d2, "V": v, "delta": dl}
+                   for g, (d2, v, dl) in enumerate(table)]
+    W = pd.DataFrame(weights).T.reindex(columns=backtest.tickers).fillna(0.0)
+    return W, pd.DataFrame(blocks)
+
+
+def run_spectral_gate(backtest: Backtest, res: dict, start) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Gate-S against Gate-R on the common period, per pair.
+
+    Returns (performance table, block table, {pair: Gate-S net returns}). The block table
+    gives each block's average share of D² and of V and its mean δ: where in the spectrum
+    the optimiser's bet sits and where its noise sits.
+    """
+    perf, spectrum, nets = [], [], {}
+    for pair, a, r in backtest.pairs:
+        W, blocks = spectral_gate_weights(backtest, a.__name__, r.__name__)
+        sim = backtest.simulate(W)
+        net_s, net_r = sim["net"].loc[start:], res["net"][(pair, "Gate-R")].loc[start:]
+        nets[pair] = net_s
+        log_ratio, _, p_var = ledoit_wolf_variance_test(net_s, net_r)
+        perf.append({
+            "pair": pair,
+            "sharpe_gate_r": sharpe_ratio(net_r), "sharpe_gate_s": sharpe_ratio(net_s),
+            "vol_gate_r": annualised_vol(net_r), "vol_gate_s": annualised_vol(net_s),
+            "max_dd_gate_r": max_drawdown(res["gross"][(pair, "Gate-R")].loc[start:]),
+            "max_dd_gate_s": max_drawdown(sim["gross"].loc[start:]),
+            "turnover_gate_r": avg_monthly_turnover(res["turnover"][(pair, "Gate-R")].loc[start:]),
+            "turnover_gate_s": avg_monthly_turnover(sim["turnover"].loc[start:]),
+            "log_var_ratio": log_ratio, "p_variance": p_var,
+            "p_sharpe": ledoit_wolf_bootstrap_sharpe_test(net_s, net_r)})
+        tot = blocks.groupby("date")[["D2", "V"]].transform("sum")
+        blocks = blocks.assign(D2_share=blocks["D2"] / tot["D2"], V_share=blocks["V"] / tot["V"])
+        g = blocks.groupby("block")[["D2_share", "V_share", "delta"]].mean()
+        spectrum.append(g.assign(pair=pair, months=blocks.groupby("block").size()).reset_index())
+    cols = ["pair", "block", "months", "D2_share", "V_share", "delta"]
+    return pd.DataFrame(perf), pd.concat(spectrum, ignore_index=True)[cols], nets
 
 
 def bootstrap_size_check(backtest: Backtest) -> pd.DataFrame:

@@ -25,6 +25,7 @@ a reported number.
 | `test_stationary_bootstrap_indices` | Indices in range; block continuation ≈ 1 − 1/block |
 | `test_disagreement_decomposition` | Proposition 1: E[D²] = signal + V |
 | `test_extensions.py` | EWMA and band never increase δ's total variation; flat cost vectors reproduce the default simulation exactly; κ = 1 is Gate-R; the risk-free rate for month m is the one known at its start |
+| `test_spectral_gate.py` | Gate-S: one block is Gate-R; D² and V split exactly across blocks; the shrunk bet sums to zero and is scale invariant; noise in one direction shrinks only its block; the oracle risk is never above Gate-R's; the long-only projection is never further from a long-only target |
 | `test_gmv_disagreement_equals_excess_variance` | Proposition 3(a): ‖w_GMV − w_R‖²_Σ = σ²_R − σ²_GMV |
 | `test_bootstrap_size_check` | The Monte Carlo error of δ from B resamples is zero when the two halves of the resamples coincide |
 | `test_scale_invariance`, `test_ratio_gate_scale_invariant` | Scaling returns by s leaves weights and δ unchanged |
