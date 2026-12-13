@@ -68,7 +68,7 @@ Manipal University Jaipur, Jaipur, India\\[4pt]
 
 % ---- Abstract ----
 \begin{minipage}{0.95\textwidth}
-\textbf{\textit{Abstract}---}Combining an optimised portfolio with a naive benchmark reduces estimation-error risk, but the optimal combining weight of Tu and Zhou (2011) requires a closed-form expression for the optimiser's estimation risk, which exists only for mean-variance rules under strong distributional assumptions. We propose a model-free estimate of that weight for any pair of portfolio rules. At each rebalancing date we measure the ex-ante tracking error $D^2$ between the optimised and naive weights, estimate by the stationary bootstrap how much of it is estimation noise ($V$), and set the weight on the optimiser to $\delta = \max(0, 1 - V/D^2)$ (Gate-R). We show that this is the bias-corrected plug-in of the Tu--Zhou weight, that for the unconstrained minimum-variance portfolio it targets the analytical shrinkage intensity of Bodnar, Parolya and Schmid (2018), and that for rules that depend on the covariance only up to scale it is invariant to the volatility level. In simulation Gate-R stays within 2.4\% of the oracle loss for a long-only optimiser at every dimension tested. On Nifty~50 and Nifty~100 constituents (2005--2026 data), with five optimisers and two naive benchmarks, Gate-R assigns rule-specific trust (mean weight 0.34--0.47 on maximum Sharpe, 0.68--0.95 on the others) and lowers maximum drawdown relative to the optimiser alone by 2.4 and 1.7 percentage points ($p = 0.003$ and $0.001$), about as much as a constant weight at its average level. Its average net Sharpe ratio is statistically indistinguishable from a fixed 50/50 blend, a percentile-based gate and a hindsight-matched constant ($p > 0.26$ for every average gap). Realised volatility and India VIX explain under 5\% of Gate-R's weight, against 15--20\% for the percentile gate. All results are net of Indian transaction taxes and costs.
+\textbf{\textit{Abstract}---}Combining an optimised portfolio with a naive benchmark reduces estimation-error risk, but the optimal combining weight of Tu and Zhou (2011) requires a closed-form expression for the optimiser's estimation risk, which exists only for mean-variance rules under strong distributional assumptions. We propose a model-free estimate of that weight for any pair of portfolio rules. At each rebalancing date we measure the ex-ante tracking error $D^2$ between the optimised and naive weights, estimate by the stationary bootstrap how much of it is estimation noise ($V$), and set the weight on the optimiser to $\delta = \max(0, 1 - V/D^2)$ (Gate-R). We show that this is the bias-corrected plug-in of the Tu--Zhou weight, that for the unconstrained minimum-variance portfolio it targets the analytical shrinkage intensity of Bodnar, Parolya and Schmid (2018), and that for rules that depend on the covariance only up to scale it is invariant to the volatility level. In simulation Gate-R stays within 2.4\% of the oracle loss for a long-only optimiser at every dimension tested. On Nifty~50 and Nifty~100 constituents (2005--2026 data), with five optimisers and two naive benchmarks, Gate-R assigns rule-specific trust (mean weight 0.34--0.47 on maximum Sharpe, 0.68--0.95 on the others) and lowers maximum drawdown relative to the optimiser alone by 2.4 and 1.7 percentage points ($p = 0.003$ and $0.001$), about as much as a constant weight at its average level. Its average net Sharpe ratio is statistically indistinguishable from a fixed 50/50 blend, a percentile-based gate and a hindsight-matched constant ($p > 0.26$ for every average gap). Realised volatility and India VIX explain under 5\% of Gate-R's weight, against 15--20\% for the percentile gate. A block-wise extension, Gate-S, which applies the same ratio separately to groups of eigen-directions of the covariance matrix, has a lower simulated loss than Gate-R in every case tested and lowers average realised volatility by 0.24 and 0.30 percentage points ($p = 0.009$ and $0.007$), at the price of higher turnover; its average Sharpe ratio is higher on Nifty~100 only. All results are net of Indian transaction taxes and costs.
 
 \vspace{4pt}
 \noindent\textbf{\textit{Keywords}---}portfolio combining, estimation error, shrinkage intensity, ex-ante tracking error, stationary bootstrap, Indian equity market
@@ -96,6 +96,7 @@ Our contributions are as follows.
 \item \textbf{Theory.} We show that Gate-R is the bias-corrected plug-in of the Tu--Zhou weight (Proposition~\ref{prop:opt}); that the uncorrected plug-in always over-trusts the optimiser; that in the unconstrained minimum-variance case Gate-R targets the analytical shrinkage intensity of Bodnar, Parolya and Schmid \cite{bps2018} (Proposition~\ref{prop:bps}); and that it is invariant to the volatility level, while a gate based on the raw distance is not (Proposition~\ref{prop:scale}).
 \item \textbf{Simulation.} With a known truth, Gate-R's loss is close to the oracle's for the long-only optimiser at every dimension tested, and for the unconstrained optimiser up to $N/T = 0.2$. We document and explain why the bootstrap fails for the unconstrained optimiser at higher dimension.
 \item \textbf{Evidence.} On two Indian universes, Gate-R learns rule-specific trust without being told, lowers drawdowns relative to the optimiser alone, and is not a volatility proxy. It does not deliver a statistically significant Sharpe-ratio gain over simple blends, and we report this plainly.
+\item \textbf{Extension.} The decomposition behind Gate-R holds direction by direction. Gate-S uses this to shrink reliable and noisy parts of the active bet by different amounts (Proposition~\ref{prop:spectral}), with no new tuning parameter.
 \end{enumerate}
 
 We also report a simpler percentile-based gate (Gate-P), which tilts the blend toward the benchmark when the distance is historically large, as a benchmark rule.
@@ -219,6 +220,29 @@ p_t = \frac{1}{H}\sum_{s=1}^{H} \mathbb{1}\{D_{t-s} < D_t\}, \qquad \delta^{P}_t
 \end{equation}
 with baseline $H = 36$ months and $\delta_{\max} = 0.6$. Gate-P is defined only after $H$ months of history.
 
+\subsection{Gate-S: A Spectral Extension}
+\label{sec:gates}
+
+Gate-R gives the whole active bet one weight, although the bet spans many risk directions whose signal-to-noise ratios need not be equal. Let $\vec{u}_1, \ldots, \vec{u}_{N-1}$ be the eigenvectors of $M_t$ restricted to zero-sum portfolios, ordered by decreasing eigenvalue $\lambda_k$. They are orthogonal in both the Euclidean and the $M_t$ inner product, so with $a_k = \vec{u}_k^\top\hat{\vec{d}}_t$
+\begin{equation}
+D_t^2 = \sum_k \lambda_k a_k^2, \qquad V_t = \sum_k \lambda_k \mathrm{Var}_b\bigl(\vec{u}_k^\top\hat{\vec{d}}_{t,b}\bigr),
+\end{equation}
+where $\mathrm{Var}_b$ is the variance over bootstrap resamples. We group the directions into consecutive blocks $g$ of sizes 1, 2, 4, 8, $\ldots$ (the last block takes the remainder) and apply the Gate-R rule to each:
+\begin{equation}
+\delta_{g,t} = \max\!\bigl(0,\; 1 - V_{g,t}/D^2_{g,t}\bigr), \qquad \tilde{\vec{d}}_t = \sum_g \delta_{g,t}\, P_g \hat{\vec{d}}_t,
+\label{eq:gate_s}
+\end{equation}
+with $P_g$ the projector on block $g$ and $D^2_{g,t}$, $V_{g,t}$ the block's terms in the sums above. The portfolio $\vec{w}^R_t + \tilde{\vec{d}}_t$ can have negative entries, so it is projected onto the long-only, fully invested set in the $M_t$ norm. A single block covering every direction is Gate-R.
+
+\begin{proposition}[Block-wise oracle]
+\label{prop:spectral}
+Treat the eigenvectors as fixed and let $S_g$ and $V_g$ be the signal and noise in block $g$, with $S = \sum_g S_g$ and $V = \sum_g V_g$. The loss of the best block-wise weights is $\sum_g S_g V_g/(S_g + V_g) \le SV/(S+V)$, the loss of the best single weight, with equality only if $S_g/V_g$ is the same in every block.
+\end{proposition}
+
+\noindent\textit{Proof.} The loss separates across orthogonal blocks, and Proposition~\ref{prop:opt} gives the optimum in each. The function $f(S,V) = SV/(S+V)$ is concave and homogeneous of degree one, hence superadditive. \hfill$\square$
+
+Proposition~\ref{prop:spectral} is a statement about oracle weights. Gate-S must estimate each $\delta_g$ from fewer directions than Gate-R uses, and the eigenvectors are themselves estimated, so whether it does better is an empirical question (Sections~\ref{sec:mc} and~\ref{sec:gates_results}). Gate-S was added after the main analysis had been completed, and we treat it as an extension: it is not one of the seven variants below.
+
 \subsection{Variants and Algorithm}
 
 For each of the ten optimiser--benchmark pairs we compare seven variants: Aggressive ($\delta=1$), Robust ($\delta=0$), Static ($\delta=0.5$), Gate-P, Gate-R, Tu--Zhou (\ref{eq:tz}), and Matched, a constant weight equal to Gate-R's time-average for the pair. Matched has the same average allocation as Gate-R without time variation; because its weight uses the whole sample it is a hindsight diagnostic, not an investable strategy.
@@ -288,8 +312,8 @@ $\bar{\delta}_{\text{Gate-R}}$ & 0.910 & 0.901 & 0.764 & 0.000 \\
 \midrule
 Unconstrained & 25 & $-15.3\%$ & 1.028 & 1.031 & 1.731 & 1.223 \\
  & 50 & $-16.0\%$ & 1.012 & 1.013 & 2.515 & 1.126 \\
- & 100 & $+1{,}102\%$ & 1.322 & 1.146 & 2.067 & 1.160 \\
- & 150 & $>10^{8}\%$ & 4.043 & 3.880 & 1.346 & 1.322 \\
+ & 100 & $+1{,}178\%$ & 1.327 & 1.196 & 2.067 & 1.160 \\
+ & 150 & $>10^{6}\%$ & 4.043 & 3.806 & 1.346 & 1.322 \\
 \midrule
 Long-only & 25 & $-22.2\%$ & 1.024 & 1.024 & 2.606 & 1.119 \\
  & 50 & $-16.8\%$ & 1.024 & 1.023 & 2.757 & 1.109 \\
@@ -299,7 +323,34 @@ Long-only & 25 & $-22.2\%$ & 1.024 & 1.024 & 2.606 & 1.119 \\
 \end{tabular}
 \end{footnotesize}
 \vspace{2pt}
-\par\noindent\footnotesize Bias $\hat{V}$: mean of $\hat{V}$ over the true $V$, minus one. Loss columns: mean loss divided by the oracle's mean loss.
+\par\noindent\footnotesize Bias $\hat{V}$: mean of $\hat{V}$ over the true $V$, minus one. Loss columns: mean loss divided by the oracle's mean loss. Calibrated on the 12 December 2026 price download.
+\end{table}
+
+\textbf{Gate-S.} Table~\ref{tab:mc_spectral} scores Gate-S on the same windows and resamples as Table~\ref{tab:mc_constraint}. It has a lower mean loss than Gate-R in all eight cases, with paired $t$-statistics between $-2.8$ and $-20.0$. For the long-only optimiser, the case that matches the backtest, the reduction is 4\% to 17\% of Gate-R's loss and is largest at $N = 150$. A ratio below one means that Gate-S beats the best single weight, which Proposition~\ref{prop:spectral} permits. It is not uniformly best: for the unconstrained optimiser at $N = 150$ it improves greatly on Gate-R but still loses more than the Aggressive portfolio (1.881 against 1.322).
+
+\begin{table}[t]
+\centering
+\caption{Monte Carlo Loss Relative to the Best Single Weight, Gate-R and Gate-S, on the Windows of Table~\ref{tab:mc_constraint}}
+\label{tab:mc_spectral}
+\begin{footnotesize}
+\begin{tabular}{l r r r r r}
+\toprule
+\textbf{Optimiser} & $N$ & Gate-R & Gate-S & Diff. & $t$ \\
+\midrule
+Unconstrained & 25 & 1.028 & 0.947 & $-0.081$ & $-4.8$ \\
+ & 50 & 1.012 & 0.647 & $-0.365$ & $-19.6$ \\
+ & 100 & 1.327 & 0.489 & $-0.838$ & $-7.5$ \\
+ & 150 & 4.043 & 1.881 & $-2.161$ & $-15.4$ \\
+\midrule
+Long-only & 25 & 1.024 & 0.972 & $-0.052$ & $-2.8$ \\
+ & 50 & 1.024 & 0.979 & $-0.045$ & $-4.4$ \\
+ & 100 & 1.015 & 0.916 & $-0.099$ & $-12.4$ \\
+ & 150 & 1.015 & 0.841 & $-0.175$ & $-20.0$ \\
+\bottomrule
+\end{tabular}
+\end{footnotesize}
+\vspace{2pt}
+\par\noindent\footnotesize Diff.: Gate-S minus Gate-R; $t$: paired over 120 independent windows.
 \end{table}
 
 % ================================================================
@@ -960,6 +1011,74 @@ Net Sharpe ($\alpha$)             & 0.789 & 0.967 \\
 \par\noindent\footnotesize The Sharpe ratios here are for the unconstrained problem and are not comparable with the long-only results of Tables~\ref{tab:main_n50} and~\ref{tab:main_n100}.
 \end{table}
 
+\subsection{Gate-S: Direction-by-Direction Shrinkage}
+\label{sec:gates_results}
+
+Table~\ref{tab:spectrum} shows why one weight may be too coarse. For MinVar vs EW, the leading, market-like direction carries 54\% of $D^2$ but only 3\% of $V$ on Nifty~50 (59\% and 2\% on Nifty~100), while the two smallest blocks carry most of the noise. The block weights fall from about 0.98 to below 0.5, with one small exception on Nifty~100.
+
+\begin{table}[t]
+\centering
+\caption{Spectrum of the Active Bet, MinVar vs.\ EW: Mean Share of $D^2$ and of $V$ and Mean Gate-S Weight by Block}
+\label{tab:spectrum}
+\begin{footnotesize}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l ccc ccc}
+\toprule
+& \multicolumn{3}{c}{\textbf{Nifty 50}} & \multicolumn{3}{c}{\textbf{Nifty 100}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+\textbf{Block} & $D^2$ & $V$ & $\delta_g$ & $D^2$ & $V$ & $\delta_g$ \\
+\midrule
+1 & 0.54 & 0.03 & 0.98 & 0.59 & 0.02 & 0.99 \\
+2 & 0.11 & 0.08 & 0.76 & 0.10 & 0.05 & 0.76 \\
+3 & 0.08 & 0.11 & 0.70 & 0.07 & 0.07 & 0.80 \\
+4 & 0.09 & 0.19 & 0.65 & 0.06 & 0.14 & 0.69 \\
+5 & 0.11 & 0.37 & 0.54 & 0.07 & 0.23 & 0.58 \\
+6 & 0.06 & 0.22 & 0.48 & 0.09 & 0.35 & 0.55 \\
+7 & --- & --- & --- & 0.03 & 0.14 & 0.46 \\
+\bottomrule
+\end{tabular}
+\end{footnotesize}
+\vspace{2pt}
+\par\noindent\footnotesize Block 1 is the direction with the largest eigenvalue. Averages over 248 months (246 for block 7).
+\end{table}
+
+Table~\ref{tab:gate_s} compares Gate-S with Gate-R pair by pair. Average annualised volatility falls from 16.63\% to 16.39\% on Nifty~50 (joint block bootstrap $p = 0.009$) and from 17.50\% to 17.20\% on Nifty~100 ($p = 0.007$). It is lower in 9 and 8 of the 10 pairs. The variance reduction is significant at the unadjusted 5\% level in four Nifty~50 pairs and six Nifty~100 pairs; InvVol vs ERC moves significantly the other way on both. Average maximum drawdown is also slightly smaller (22.6\% against 22.9\%, and 22.9\% against 23.5\%); we did not test this difference.
+
+The Sharpe-ratio evidence is mixed. The average gap is $-0.005$ on Nifty~50 (95\% interval $[-0.025, 0.014]$, $p = 0.60$) and $+0.025$ on Nifty~100 ($[0.004, 0.044]$, $p = 0.017$), where the two maximum Sharpe pairs contribute most. The $p$-values are not adjusted for Gate-S being one more rule tried on the same data. The cost is turnover, which rises from 20.6\% to 23.4\% a month on Nifty~50 and from 23.1\% to 25.3\% on Nifty~100, mainly in the maximum Sharpe pairs (from 33--37\% to 50--52\%); the Sharpe ratios are net of this. We have not repeated the other robustness checks of this section for Gate-S. These runs use a second price download (12 December 2026), which reproduces the Gate-R averages of Table~\ref{tab:summary}.
+
+\begin{table*}[t]
+\centering
+\caption{Gate-R (R) and Gate-S (S) by Pair, Common Period (212 Months): Net Sharpe Ratio, Annualised Volatility (\%) and Monthly Turnover (\%)}
+\label{tab:gate_s}
+\begin{footnotesize}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l cc cc cc cc cc cc}
+\toprule
+& \multicolumn{6}{c}{\textbf{Nifty 50}} & \multicolumn{6}{c}{\textbf{Nifty 100}} \\
+\cmidrule(lr){2-7}\cmidrule(lr){8-13}
+& \multicolumn{2}{c}{Sharpe} & \multicolumn{2}{c}{Volatility} & \multicolumn{2}{c}{Turnover} & \multicolumn{2}{c}{Sharpe} & \multicolumn{2}{c}{Volatility} & \multicolumn{2}{c}{Turnover} \\
+\textbf{Pair} & R & S & R & S & R & S & R & S & R & S & R & S \\
+\midrule
+MinVar vs EW & 0.975 & 0.967 & 15.17 & 14.82$^{*}$ & 23.6 & 23.8 & 1.144 & 1.171 & 16.15 & 15.52$^{*}$ & 29.0 & 28.3 \\
+MinVar vs ERC & 0.978 & 0.967 & 15.11 & 14.82$^{*}$ & 22.9 & 23.4 & 1.149 & 1.174 & 16.07 & 15.53$^{*}$ & 27.9 & 28.0 \\
+MaxSharpe vs EW & 0.975 & 0.955 & 19.23 & 18.26 & 35.4 & 51.6 & 1.170 & 1.241 & 20.57 & 20.04 & 37.2 & 50.9 \\
+MaxSharpe vs ERC & 0.969 & 0.955 & 18.29 & 18.24 & 33.3 & 51.3 & 1.173 & 1.252 & 19.90 & 19.71 & 33.3 & 50.4 \\
+HRP vs EW & 1.010 & 1.013 & 16.31 & 16.16 & 19.2 & 14.6 & 1.134 & 1.135 & 16.66 & 16.52$^{*}$ & 20.3 & 15.3 \\
+HRP vs ERC & 1.013 & 1.015 & 16.28 & 16.15 & 15.7 & 13.6 & 1.130 & 1.139 & 16.67 & 16.51$^{*}$ & 17.9 & 14.4 \\
+InvVol vs EW & 0.926 & 0.931 & 18.05 & 18.04 & 6.2 & 6.2 & 0.958 & 0.964 & 18.72 & 18.74 & 6.8 & 6.8 \\
+InvVol vs ERC & 0.930 & 0.932 & 17.88 & 17.99$^{*}$ & 6.2 & 7.0 & 0.969 & 0.968 & 18.60 & 18.75$^{*}$ & 6.9 & 7.8 \\
+LW-MinVar vs EW & 0.990 & 0.985 & 15.02 & 14.72$^{*}$ & 21.7 & 21.6 & 1.173 & 1.188 & 15.84 & 15.34$^{*}$ & 26.4 & 25.6 \\
+LW-MinVar vs ERC & 0.992 & 0.984 & 14.96 & 14.72$^{*}$ & 21.2 & 21.2 & 1.175 & 1.190 & 15.78 & 15.35$^{*}$ & 25.6 & 25.3 \\
+\midrule
+\textbf{Average} & 0.976 & 0.970 & 16.63 & 16.39 & 20.6 & 23.4 & 1.117 & 1.142 & 17.50 & 17.20 & 23.1 & 25.3 \\
+\bottomrule
+\end{tabular}
+\end{footnotesize}
+\vspace{2pt}
+\par\noindent\footnotesize $^{*}$ Variance differs from Gate-R's at the unadjusted 5\% level (Ledoit--Wolf variance test), in either direction.
+\end{table*}
+
+\clearpage
 % ================================================================
 \section{Discussion}
 \label{sec:disc}
@@ -977,6 +1096,7 @@ Gate-R answers a narrower question than a timing rule: given two portfolio rules
 \item Monthly rebalancing; a constant risk-free rate (with the sensitivity check of Section~\ref{sec:rf}).
 \item The results are specific to Indian large-cap equities; testing other markets is left to future work.
 \item With 212 months, the tests have limited power to detect Sharpe differences of the size observed between blends.
+\item Gate-S was added after the main analysis, its block sizes are a design choice that we did not vary, and it raises turnover for maximum Sharpe portfolios.
 \end{enumerate}
 
 % ================================================================
@@ -985,7 +1105,7 @@ Gate-R answers a narrower question than a timing rule: given two portfolio rules
 
 We propose a model-free estimate of the Tu--Zhou combining weight that applies to any pair of portfolio rules: the share of the ex-ante tracking error between an optimised and a naive portfolio that is not explained by the optimiser's own bootstrap variability. We show that it is the bias-corrected plug-in of the Tu--Zhou weight, that it targets the analytical shrinkage intensity of \cite{bps2018} in the unconstrained minimum-variance case, and that for rules that depend on the covariance only up to scale it is invariant to the volatility level. In simulation it stays close to the oracle for long-only optimisers at every dimension tested.
 
-On the Nifty~50 and Nifty~100 over February 2009 to September 2026, Gate-R assigns rule-specific trust (low for maximum Sharpe, high for the other optimisers), lowers maximum drawdown relative to the optimiser by 2.4 and 1.7 percentage points, about as much as a constant weight at its average level, a result that also holds on a balanced panel of stocks listed by 2005 (which reduces, but does not remove, survivorship bias), and is nearly unrelated to market volatility. Its average net Sharpe ratio is not statistically different from a fixed 50/50 blend, a percentile gate, the Tu--Zhou plug-in or a hindsight-matched constant, and no pair-level difference on Nifty~50 survives a multiple-testing correction. Whether the gain in risk control translates into higher risk-adjusted returns remains to be shown in longer samples and other markets.
+On the Nifty~50 and Nifty~100 over February 2009 to September 2026, Gate-R assigns rule-specific trust (low for maximum Sharpe, high for the other optimisers), lowers maximum drawdown relative to the optimiser by 2.4 and 1.7 percentage points, about as much as a constant weight at its average level, a result that also holds on a balanced panel of stocks listed by 2005 (which reduces, but does not remove, survivorship bias), and is nearly unrelated to market volatility. Its average net Sharpe ratio is not statistically different from a fixed 50/50 blend, a percentile gate, the Tu--Zhou plug-in or a hindsight-matched constant, and no pair-level difference on Nifty~50 survives a multiple-testing correction. Shrinking the active bet block by block (Gate-S) lowers realised volatility further on both universes, at higher turnover, with a Sharpe-ratio gain only on Nifty~100. Whether the gain in risk control translates into higher risk-adjusted returns remains to be shown in longer samples and other markets.
 
 % ================================================================
 \begin{thebibliography}{40}
